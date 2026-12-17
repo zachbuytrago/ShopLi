@@ -1,5 +1,159 @@
-import { ComingSoon } from '@/components/screen';
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { ProductCard } from '@/components/product-card';
+import { Muted } from '@/components/ui';
+import { Colors, Layout } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { useCatalog } from '@/lib/catalog';
+import { stockState } from '@/lib/product';
+
+type Filter = 'all' | 'low' | 'out';
 
 export default function ProductsScreen() {
-  return <ComingSoon title="Products" text="The product list and 2-tap price edit arrive in Phase 3 (phone) and Phase 4 (dashboard)." />;
+  const router = useRouter();
+  const { active, session } = useAuth();
+  const catalog = useCatalog();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+
+  const canManage = active?.role !== 'cashier';
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return catalog.products.filter((product) => {
+      if (filter !== 'all' && stockState(product) !== filter) return false;
+      if (!needle) return true;
+      return (
+        product.name.toLowerCase().includes(needle) ||
+        (product.barcode ?? '').includes(needle) ||
+        (catalog.categoryName(product.category_id) ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [catalog, query, filter]);
+
+  if (!active || !session) return null;
+
+  return (
+    <View style={styles.page}>
+      <View style={styles.toolbar}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search name, barcode or category"
+          placeholderTextColor={Colors.grey}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search products"
+          style={styles.search}
+        />
+        <View style={styles.chips}>
+          {(['all', 'low', 'out'] as const).map((value) => (
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === value }}
+              onPress={() => setFilter(value)}
+              style={[styles.chip, filter === value && styles.chipOn]}>
+              <Text style={[styles.chipText, filter === value && styles.chipTextOn]}>
+                {value === 'all' ? 'All' : value === 'low' ? 'Low stock' : 'Out of stock'}
+              </Text>
+            </Pressable>
+          ))}
+          <Text style={styles.count}>
+            {catalog.syncing ? 'Updating…' : `${visible.length} item${visible.length === 1 ? '' : 's'}`}
+          </Text>
+        </View>
+        {catalog.error ? <Text style={styles.error}>{catalog.error} Showing saved prices.</Text> : null}
+      </View>
+
+      <FlatList
+        data={visible}
+        keyExtractor={(product) => product.id}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        windowSize={7}
+        renderItem={({ item }) => (
+          <ProductCard
+            product={item}
+            categoryName={catalog.categoryName(item.category_id)}
+            updatedByName={catalog.memberName(item.updated_by)}
+            currency={active.store.currency}
+            canManage={canManage}
+            myUserId={session.user.id}
+            onChange={catalog.applyLocal}
+            onEdit={(product) => router.navigate({ pathname: '/product-form', params: { id: product.id } })}
+          />
+        )}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Muted>
+              {catalog.products.length === 0
+                ? canManage
+                  ? 'No products yet. Tap “Add product” to start your catalog.'
+                  : 'No products yet. Ask a manager to add some.'
+                : 'Nothing matches your search.'}
+            </Muted>
+          </View>
+        }
+      />
+
+      {canManage ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add product"
+          onPress={() => router.navigate('/product-form')}
+          style={styles.fab}>
+          <Text style={styles.fabText}>+ Add product</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Colors.cream },
+  toolbar: { padding: 16, paddingBottom: 8, gap: 10 },
+  search: {
+    minHeight: Layout.minTapTarget,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    borderRadius: 8,
+    backgroundColor: Colors.white,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    color: Colors.espresso,
+  },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  chip: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+  },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  chipText: { fontSize: 13, color: Colors.mocha, fontWeight: '600' },
+  chipTextOn: { color: Colors.cream },
+  count: { marginLeft: 'auto', fontSize: 13, color: Colors.grey },
+  error: { color: Colors.terracotta, fontSize: 13 },
+  list: { padding: 16, paddingTop: 8, paddingBottom: 96, gap: 12 },
+  empty: { padding: 24, alignItems: 'center' },
+  fab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    minHeight: Layout.minTapTarget,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    backgroundColor: Colors.terracotta,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...{ elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  },
+  fabText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
+});

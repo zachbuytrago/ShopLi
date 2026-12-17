@@ -39,5 +39,6 @@ export function visibleFor(items: NavItem[], role: Role): NavItem[] {
 }
 
 export function isActive(pathname: string, href: string): boolean {
+  if (href === '/products' && pathname === '/product-form') return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
