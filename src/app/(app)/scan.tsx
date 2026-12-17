@@ -1,5 +1,144 @@
-import { ComingSoon } from '@/components/screen';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BarcodeScanner } from '@/components/barcode-scanner';
+import { ProductCard } from '@/components/product-card';
+import { Button, Card, Field, Heading, Muted } from '@/components/ui';
+import { Colors } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { barcodeVariants } from '@/lib/barcode';
+import { useCatalog } from '@/lib/catalog';
+import { lookupOpenFoodFacts, type FoodInfo } from '@/lib/openfoodfacts';
+import type { ProductRow } from '@/lib/types';
+
+type Result =
+  | { kind: 'found'; code: string; product: ProductRow }
+  | { kind: 'unknown'; code: string; online: FoodInfo | null | 'loading' };
+
+// One scanner: point it at a barcode to see the price. Unknown barcodes offer Quick Add.
 export default function ScanScreen() {
-  return <ComingSoon title="Scan" text="The camera barcode scanner arrives in Phase 3: show a price, add to the cart, or fill in a barcode." />;
+  const router = useRouter();
+  const { active, session } = useAuth();
+  const catalog = useCatalog();
+  const [result, setResult] = useState<Result | null>(null);
+  const [typed, setTyped] = useState('');
+
+  if (!active || !session) return null;
+  const canManage = active.role !== 'cashier';
+
+  async function handleCode(raw: string) {
+    const code = raw.trim();
+    if (!code) return;
+    // Searches read the local copy, so this answers at once, even without a connection.
+    for (const variant of barcodeVariants(code)) {
+      const product = catalog.byBarcode(variant);
+      if (product) {
+        setResult({ kind: 'found', code, product });
+        return;
+      }
+    }
+    if (!canManage) {
+      setResult({ kind: 'unknown', code, online: null });
+      return;
+    }
+    setResult({ kind: 'unknown', code, online: 'loading' });
+    const online = await lookupOpenFoodFacts(code);
+    setResult((current) =>
+      current && current.kind === 'unknown' && current.code === code ? { ...current, online } : current,
+    );
+  }
+
+  function scanNext() {
+    setResult(null);
+    setTyped('');
+  }
+
+  // After a "found" result, keep showing the live copy so a price edit or flag shows straight away.
+  const shownProduct = result?.kind === 'found' ? (catalog.byId(result.product.id) ?? result.product) : null;
+
+  return (
+    <KeyboardAvoidingView style={styles.page} behavior="padding">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <BarcodeScanner onScan={handleCode} paused={result !== null} />
+
+        {result === null ? (
+          <Card>
+            <Muted>Point the camera at a barcode, or type it (a USB barcode scanner works too).</Muted>
+            <Field
+              label="Barcode"
+              value={typed}
+              onChangeText={setTyped}
+              keyboardType="number-pad"
+              returnKeyType="search"
+              onSubmitEditing={() => handleCode(typed)}
+              placeholder="4800016123456"
+            />
+            <Button title="Look up" onPress={() => handleCode(typed)} variant="secondary" disabled={!typed.trim()} />
+          </Card>
+        ) : null}
+
+        {shownProduct ? (
+          <>
+            <ProductCard
+              product={shownProduct}
+              categoryName={catalog.categoryName(shownProduct.category_id)}
+              updatedByName={catalog.memberName(shownProduct.updated_by)}
+              currency={active.store.currency}
+              canManage={canManage}
+              myUserId={session.user.id}
+              onChange={catalog.applyLocal}
+              onEdit={(product) => router.navigate({ pathname: '/product-form', params: { id: product.id } })}
+            />
+            <Button title="Scan next" onPress={scanNext} />
+          </>
+        ) : null}
+
+        {result?.kind === 'unknown' ? (
+          <>
+            <Card>
+              <Heading>Not in your catalog</Heading>
+              <Text style={styles.code}>{result.code}</Text>
+              {canManage ? (
+                result.online === 'loading' ? (
+                  <Muted>Looking it up on Open Food Facts…</Muted>
+                ) : result.online ? (
+                  <Text style={styles.found}>Found online: {result.online.name}</Text>
+                ) : (
+                  <Muted>Not found online either. You can still add it by hand.</Muted>
+                )
+              ) : (
+                <Muted>Ask the owner or a co-manager to add this item.</Muted>
+              )}
+            </Card>
+            {canManage ? (
+              <Button
+                title="Quick Add"
+                onPress={() =>
+                  router.navigate({
+                    pathname: '/product-form',
+                    params: {
+                      barcode: result.code,
+                      ...(result.online && result.online !== 'loading' ? { name: result.online.name } : {}),
+                    },
+                  })
+                }
+                disabled={result.online === 'loading'}
+              />
+            ) : null}
+            <Button title="Scan next" variant="secondary" onPress={scanNext} />
+          </>
+        ) : null}
+        <View style={styles.spacer} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Colors.cream },
+  content: { padding: 16, gap: 12 },
+  code: { fontSize: 20, fontWeight: '700', color: Colors.espresso, letterSpacing: 1 },
+  found: { fontSize: 15, color: Colors.mocha },
+  spacer: { height: 8 },
+});
