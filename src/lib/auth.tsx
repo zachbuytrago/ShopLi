@@ -77,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (userId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: load the profile and stores after sign-in
       load(userId);
     } else {
       setDisplayName(null);

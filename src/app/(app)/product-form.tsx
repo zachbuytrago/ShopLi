@@ -65,6 +65,7 @@ export default function ProductFormScreen() {
   useEffect(() => {
     if (source) {
       const filled = fromProduct(source, catalog.categoryName(source.category_id));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: fill the form once the product is known
       setForm(editing ? filled : { ...filled, barcode: '', stock: '' }); // a copy gets its own barcode and stock
     } else {
       setForm({ ...EMPTY, barcode: params.barcode ?? '', name: params.name ?? '' });

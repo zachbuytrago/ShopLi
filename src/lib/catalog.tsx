@@ -99,6 +99,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
   // First open: show what is on the phone, then bring it up to date.
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: start empty when the store changes
     setRows(new Map());
     loadCachedProducts(storeId).then((cached) => {
       if (!cancelled) merge(cached);
