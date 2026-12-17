@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Link, Slot, usePathname } from 'expo-router';
+import { Slot, usePathname, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isActive, PHONE_TABS, visibleFor, WEB_NAV } from '@/components/nav';
+import { MORE_LINKS } from '@/components/nav-links';
 import { Colors, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 
@@ -15,6 +16,7 @@ const logo = require('@/assets/images/logo.png');
 export function PhoneShell() {
   const { active } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   return (
@@ -34,15 +36,15 @@ export function PhoneShell() {
         {PHONE_TABS.map((tab) => {
           const on = isActive(pathname, tab.href);
           return (
-            <Link key={tab.href} href={tab.href} asChild>
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                style={styles.tab}>
-                <Ionicons name={tab.icon} size={24} color={on ? Colors.gold : Colors.cream} />
-                <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{tab.label}</Text>
-              </Pressable>
-            </Link>
+            <Pressable
+              key={tab.href}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => router.navigate(tab.href)}
+              style={styles.tab}>
+              <Ionicons name={tab.icon} size={24} color={on ? Colors.gold : Colors.cream} />
+              <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{tab.label}</Text>
+            </Pressable>
           );
         })}
       </View>
@@ -54,6 +56,7 @@ export function PhoneShell() {
 export function WebShell() {
   const { active, displayName, signOut } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   if (!active) return null;
 
@@ -67,14 +70,14 @@ export function WebShell() {
         {visibleFor(WEB_NAV, active.role).map((item) => {
           const on = isActive(pathname, item.href);
           return (
-            <Link key={item.href} href={item.href} asChild>
-              <Pressable
-                accessibilityRole="link"
-                style={StyleSheet.flatten([styles.navItem, on && styles.navItemOn])}>
-                <Ionicons name={item.icon} size={20} color={on ? Colors.espresso : Colors.cream} />
-                <Text style={[styles.navLabel, on && styles.navLabelOn]}>{item.label}</Text>
-              </Pressable>
-            </Link>
+            <Pressable
+              key={item.href}
+              accessibilityRole="link"
+              onPress={() => router.navigate(item.href)}
+              style={[styles.navItem, on && styles.navItemOn]}>
+              <Ionicons name={item.icon} size={20} color={on ? Colors.espresso : Colors.cream} />
+              <Text style={[styles.navLabel, on && styles.navLabelOn]}>{item.label}</Text>
+            </Pressable>
           );
         })}
       </View>
@@ -96,6 +99,18 @@ export function WebShell() {
             </Pressable>
             {menuOpen ? (
               <View style={styles.menu}>
+                {MORE_LINKS.filter((link) => link.account).map((link) => (
+                  <Pressable
+                    key={link.href}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setMenuOpen(false);
+                      router.navigate(link.href);
+                    }}
+                    style={styles.menuItem}>
+                    <Text style={styles.menuText}>{link.label}</Text>
+                  </Pressable>
+                ))}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
@@ -172,7 +187,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 48,
     right: 0,
-    minWidth: 140,
+    minWidth: 200,
     backgroundColor: Colors.white,
     borderRadius: 8,
     borderWidth: 1,

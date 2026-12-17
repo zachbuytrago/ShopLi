@@ -38,9 +38,13 @@ export function visibleFor(items: NavItem[], role: Role): NavItem[] {
   return items.filter((item) => !item.roles || item.roles.includes(role));
 }
 
+// Pages opened from the phone's More list, so the More tab stays highlighted on them.
+const MORE_PAGES = ['/receipts', '/customers', '/customer', '/calculator', '/profile', '/region', '/about', '/terms', '/faq', '/feedback'];
+
 export function isActive(pathname: string, href: string): boolean {
   if (href === '/products' && pathname === '/product-form') return true;
   if (href === '/sell' && pathname === '/receipt') return true;
-  if (href === '/more' && pathname === '/receipts') return true;
+  if (href === '/more' && MORE_PAGES.includes(pathname)) return true;
+  if (href === '/customers' && pathname === '/customer') return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
