@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Card, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -7,12 +7,17 @@ import { Colors } from '@/constants/theme';
 /** A scrolling cream page with a title. */
 export function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-      {children}
-    </ScrollView>
+    <KeyboardAvoidingView style={styles.page} behavior="padding">
+      <ScrollView
+        style={styles.page}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

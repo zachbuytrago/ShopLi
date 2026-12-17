@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ProductCard } from '@/components/product-card';
 import { Muted } from '@/components/ui';
@@ -36,7 +36,7 @@ export default function ProductsScreen() {
   if (!active || !session) return null;
 
   return (
-    <View style={styles.page}>
+    <KeyboardAvoidingView style={styles.page} behavior="padding">
       <View style={styles.toolbar}>
         <TextInput
           value={query}
@@ -109,7 +109,7 @@ export default function ProductsScreen() {
           <Text style={styles.fabText}>+ Add product</Text>
         </Pressable>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
