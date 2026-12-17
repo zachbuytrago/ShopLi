@@ -38,7 +38,7 @@ export default function SellScreen() {
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hit, setHit] = useState<{ text: string; ok: boolean } | null>(null);
-  const flashOpacity = useRef(new Animated.Value(0)).current;
+  const [flashOpacity] = useState(() => new Animated.Value(0));
   const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [search, setSearch] = useState('');
   const [discountText, setDiscountText] = useState('');
@@ -355,7 +355,7 @@ export default function SellScreen() {
                     onChangeText={setCustomerSearch}
                     placeholder="Search customers"
                   />
-                  {customers.length === 0 ? <Muted>No customers yet. Customers get added in the next update.</Muted> : null}
+                  {customers.length === 0 ? <Muted>No customers yet. Add them in More, then Customers and utang.</Muted> : null}
                   {visibleCustomers.slice(0, 6).map((c) => (
                     <Pressable
                       key={c.id}
@@ -396,7 +396,7 @@ function Row({ label, value, big }: { label: string; value: string; big?: boolea
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
-  flash: { ...StyleSheet.absoluteFillObject, borderRadius: 12 },
+  flash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12 },
   hit: { position: 'absolute', left: 8, right: 60, top: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   hitOk: { backgroundColor: '#2f7d4a' },
   hitWarn: { backgroundColor: Colors.terracotta },
