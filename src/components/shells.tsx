@@ -70,7 +70,7 @@ export function WebShell() {
             <Link key={item.href} href={item.href} asChild>
               <Pressable
                 accessibilityRole="link"
-                style={[styles.navItem, on && styles.navItemOn]}>
+                style={StyleSheet.flatten([styles.navItem, on && styles.navItemOn])}>
                 <Ionicons name={item.icon} size={20} color={on ? Colors.espresso : Colors.cream} />
                 <Text style={[styles.navLabel, on && styles.navLabelOn]}>{item.label}</Text>
               </Pressable>
