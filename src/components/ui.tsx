@@ -13,8 +13,20 @@ import {
 
 import { Colors, Layout, Radius, Shadow } from '@/constants/theme';
 
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+export function Card({
+  children,
+  style,
+  nativeID,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  nativeID?: string;
+}) {
+  return (
+    <View style={[styles.card, style]} nativeID={nativeID}>
+      {children}
+    </View>
+  );
 }
 
 export function Heading({ children }: { children: ReactNode }) {
