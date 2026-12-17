@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BarcodeScanner } from '@/components/barcode-scanner';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -11,7 +12,7 @@ import { parseMoney, parseWholeNumber } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
 
-type Params = { id?: string; copyFrom?: string; barcode?: string };
+type Params = { id?: string; copyFrom?: string; barcode?: string; name?: string };
 
 type FormState = {
   name: string;
@@ -57,6 +58,7 @@ export default function ProductFormScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   // Fill the form once the product we are editing or copying is available.
   const sourceId = source?.id;
@@ -65,10 +67,10 @@ export default function ProductFormScreen() {
       const filled = fromProduct(source, catalog.categoryName(source.category_id));
       setForm(editing ? filled : { ...filled, barcode: '', stock: '' }); // a copy gets its own barcode and stock
     } else {
-      setForm({ ...EMPTY, barcode: params.barcode ?? '' });
+      setForm({ ...EMPTY, barcode: params.barcode ?? '', name: params.name ?? '' });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceId, params.barcode]);
+  }, [sourceId, params.barcode, params.name]);
 
   if (!active) return null;
   if (active.role === 'cashier') {
@@ -261,6 +263,20 @@ export default function ProductFormScreen() {
           </View>
         ) : null}
         <Field label="Barcode" value={form.barcode} onChangeText={set('barcode')} keyboardType="number-pad" />
+        {scanning ? (
+          <BarcodeScanner
+            height={220}
+            onScan={(code) => {
+              set('barcode')(code);
+              setScanning(false);
+            }}
+          />
+        ) : null}
+        <Button
+          title={scanning ? 'Close scanner' : 'Scan barcode'}
+          variant="secondary"
+          onPress={() => setScanning((on) => !on)}
+        />
       </Card>
 
       <Card>
