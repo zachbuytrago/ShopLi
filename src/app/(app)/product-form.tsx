@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
+import { ProductPhotoEditor } from '@/components/product-photo';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -278,6 +279,20 @@ export default function ProductFormScreen() {
           variant="secondary"
           onPress={() => setScanning((on) => !on)}
         />
+      </Card>
+
+      <Card>
+        <Muted>Photo (optional)</Muted>
+        {editing ? (
+          <ProductPhotoEditor
+            storeId={storeId}
+            productId={editing.id}
+            path={editing.image_path}
+            onChanged={(path) => catalog.applyLocal({ ...editing, image_path: path })}
+          />
+        ) : (
+          <Muted>Save the product first, then open it again to add a photo.</Muted>
+        )}
       </Card>
 
       <Card>

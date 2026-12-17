@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ProductThumb } from '@/components/product-photo';
 import { Button, ErrorText } from '@/components/ui';
 import { Colors, Layout, Radius, Shadow } from '@/constants/theme';
 import { money, parseMoney, timeAgo } from '@/lib/format';
@@ -96,6 +97,7 @@ export function ProductCard({
   return (
     <View style={[styles.card, state === 'low' && styles.cardLow, state === 'out' && styles.cardOut]}>
       <View style={styles.topRow}>
+        {product.image_path ? <ProductThumb path={product.image_path} /> : null}
         <View style={styles.flex}>
           <Text style={styles.name} numberOfLines={2}>
             {product.name}
