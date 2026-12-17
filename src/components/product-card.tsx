@@ -75,7 +75,6 @@ export function ProductCard({
       selling_price: next,
       updated_by: myUserId,
       updated_at: new Date().toISOString(),
-      modified_at: new Date().toISOString(),
     });
     setEditing(false);
     setConflict(null);
