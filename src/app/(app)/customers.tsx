@@ -1,5 +1,180 @@
-import { ComingSoon } from '@/components/screen';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
+import { Colors, Layout } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { money } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+
+type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
+
+// Customers and what they owe (utang). Owners and co-managers manage them; the database enforces it.
 export default function CustomersScreen() {
-  return <ComingSoon title="Customers" text="Customer tabs (utang) and payments arrive in Phases 3 and 4." />;
+  const router = useRouter();
+  const { active } = useAuth();
+  const [rows, setRows] = useState<Customer[]>([]);
+  const [query, setQuery] = useState('');
+  const [owingOnly, setOwingOnly] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const storeId = active?.store.id;
+  const canManage = active?.role === 'owner' || active?.role === 'co_manager';
+
+  const load = useCallback(async () => {
+    if (!storeId) return;
+    const { data, error: err } = await supabase
+      .from('customers')
+      .select('id, name, phone, credit_balance')
+      .eq('store_id', storeId)
+      .order('name');
+    if (err) setError('Could not load customers. Check your connection.');
+    else setRows((data ?? []) as Customer[]);
+  }, [storeId]);
+
+  // reload whenever the screen comes back into view (after a payment or edit)
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  if (!active) return null;
+  const currency = active.store.currency;
+
+  if (!canManage) {
+    return (
+      <View style={styles.page}>
+        <Card>
+          <Muted>Only the owner and co-managers can see customer tabs.</Muted>
+        </Card>
+      </View>
+    );
+  }
+
+  async function add() {
+    setError(null);
+    if (!name.trim()) return setError('Enter the customer’s name.');
+    setBusy(true);
+    const { data, error: err } = await supabase
+      .from('customers')
+      .insert({ store_id: storeId!, name: name.trim(), phone: phone.trim() || null })
+      .select('id, name, phone, credit_balance')
+      .single();
+    setBusy(false);
+    if (err || !data) return setError(err?.message ?? 'Could not add the customer.');
+    setRows((prev) => [...prev, data as Customer].sort((a, b) => a.name.localeCompare(b.name)));
+    setName('');
+    setPhone('');
+    setAdding(false);
+  }
+
+  const q = query.trim().toLowerCase();
+  const visible = rows.filter(
+    (c) =>
+      (!owingOnly || c.credit_balance > 0) &&
+      (!q || c.name.toLowerCase().includes(q) || (c.phone ?? '').includes(q)),
+  );
+  const totalOwed = rows.reduce((sum, c) => sum + Math.round(c.credit_balance * 100), 0) / 100;
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={styles.title}>
+          Customers
+        </Text>
+        <Card>
+          <Muted>Total owed to the store</Muted>
+          <Text style={styles.big}>{money(totalOwed, currency)}</Text>
+        </Card>
+
+        {adding ? (
+          <Card>
+            <Heading>New customer</Heading>
+            <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Aling Nena" autoFocus />
+            <Field label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            <ErrorText message={error} />
+            <Button title="Save customer" onPress={add} loading={busy} />
+            <Button title="Cancel" variant="secondary" onPress={() => setAdding(false)} />
+          </Card>
+        ) : (
+          <Button title="+ Add customer" onPress={() => setAdding(true)} />
+        )}
+
+        <Field label="Search" value={query} onChangeText={setQuery} placeholder="Name or phone" />
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: owingOnly }}
+          onPress={() => setOwingOnly((on) => !on)}
+          style={[styles.chip, owingOnly && styles.chipOn]}>
+          <Text style={[styles.chipText, owingOnly && styles.chipTextOn]}>With utang only</Text>
+        </Pressable>
+        {!adding ? <ErrorText message={error} /> : null}
+
+        {visible.length === 0 ? <Muted>{rows.length === 0 ? 'No customers yet.' : 'No matches.'}</Muted> : null}
+        {visible.map((c) => (
+          <Pressable
+            key={c.id}
+            accessibilityRole="button"
+            onPress={() => router.navigate({ pathname: '/customer', params: { id: c.id } })}
+            style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.name}>{c.name}</Text>
+              {c.phone ? <Text style={styles.meta}>{c.phone}</Text> : null}
+            </View>
+            <Text style={[styles.owed, c.credit_balance <= 0 && styles.clear]}>
+              {c.credit_balance > 0 ? money(c.credit_balance, currency) : 'Paid up'}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: Colors.cream },
+  page: { padding: 20, gap: 12, paddingBottom: 40, backgroundColor: Colors.cream },
+  title: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: Colors.mocha,
+    borderBottomWidth: 3,
+    borderBottomColor: Colors.gold,
+    alignSelf: 'flex-start',
+    paddingBottom: 4,
+  },
+  big: { fontSize: 26, fontWeight: '700', color: Colors.terracotta },
+  row: {
+    minHeight: Layout.minTapTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.white,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    padding: 12,
+  },
+  name: { fontSize: 16, fontWeight: '700', color: Colors.espresso },
+  meta: { fontSize: 13, color: Colors.grey },
+  owed: { fontSize: 16, fontWeight: '700', color: Colors.terracotta },
+  clear: { color: Colors.grey, fontWeight: '400' },
+  chip: {
+    alignSelf: 'flex-start',
+    minHeight: Layout.minTapTarget,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
+  chipTextOn: { color: Colors.white },
+});
