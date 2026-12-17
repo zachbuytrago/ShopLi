@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { clearCache } from '@/lib/catalog-cache';
 import { supabase } from '@/lib/supabase';
 import type { Database } from '@/types/database';
 
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
+    await clearCache().catch(() => {}); // a shared phone should not keep the last store's prices
   }, []);
 
   const value = useMemo<AuthState>(
