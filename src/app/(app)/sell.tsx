@@ -1,5 +1,410 @@
-import { ComingSoon } from '@/components/screen';
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { BarcodeScanner } from '@/components/barcode-scanner';
+import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
+import { Colors, Layout } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { barcodeVariants } from '@/lib/barcode';
+import { useCart } from '@/lib/cart';
+import { useCatalog } from '@/lib/catalog';
+import { money, parseMoney } from '@/lib/format';
+import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
+import { supabase } from '@/lib/supabase';
+
+type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
+type CheckoutResult = { sale_id: string };
+
+const METHODS: PaymentMethod[] = ['cash', 'ewallet', 'card', 'utang'];
+
+// The counter: scan or search to fill the cart, pick how they pay, charge. The database does the real checkout.
 export default function SellScreen() {
-  return <ComingSoon title="Sell" text="The point of sale arrives in Phase 3: scan or tap items, take payment, and print the receipt." />;
+  const router = useRouter();
+  const { active } = useAuth();
+  const catalog = useCatalog();
+  const cart = useCart();
+
+  const [scanning, setScanning] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [discountText, setDiscountText] = useState('');
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [tenderedText, setTenderedText] = useState('');
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+
+  const storeId = active?.store.id;
+  const store = active?.store;
+  const isCashier = active?.role === 'cashier';
+  const utangAllowed = !isCashier || !!store?.allow_cashier_utang;
+
+  useEffect(() => {
+    if (method !== 'utang' || !storeId) return;
+    let cancelled = false;
+    supabase
+      .from('customers')
+      .select('id, name, phone, credit_balance')
+      .eq('store_id', storeId)
+      .order('name')
+      .then(({ data }) => {
+        if (!cancelled) setCustomers((data ?? []) as Customer[]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [method, storeId]);
+
+  const lines = useMemo(
+    () =>
+      cart.lines.flatMap((line) => {
+        const product = catalog.byId(line.productId);
+        return product ? [{ product, qty: line.qty, price: product.selling_price }] : [];
+      }),
+    [cart.lines, catalog],
+  );
+
+  const discountValue = discountText.trim() === '' ? 0 : parseMoney(discountText);
+  const totals = previewTotals(lines, discountValue ?? 0, store?.tax_rate ?? 0);
+  const currency = store?.currency ?? 'PHP';
+  const tendered = parseMoney(tenderedText);
+  const change = method === 'cash' && tendered !== null ? tendered - totals.total : null;
+
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return catalog.products
+      .filter((p) => p.name.toLowerCase().includes(q) || (p.barcode ?? '').includes(q))
+      .slice(0, 8);
+  }, [search, catalog.products]);
+
+  if (!active || !store || !storeId) return null;
+
+  function flash(message: string) {
+    setToast(message);
+    setTimeout(() => setToast((current) => (current === message ? null : current)), 1800);
+  }
+
+  function addProduct(productId: string) {
+    const product = catalog.byId(productId);
+    if (!product) return;
+    if (product.stock <= 0) return flash(`${product.name} is out of stock.`);
+    const result = cart.add(product.id, product.stock);
+    flash(result === 'added' ? `Added ${product.name}` : `Only ${product.stock} of ${product.name} in stock.`);
+  }
+
+  function onScan(raw: string) {
+    const code = raw.trim();
+    const now = Date.now();
+    // the camera reports the same barcode many times a second; ignore repeats for a moment
+    if (code === lastScan.current.code && now - lastScan.current.at < 1500) return;
+    lastScan.current = { code, at: now };
+    for (const variant of barcodeVariants(code)) {
+      const product = catalog.byBarcode(variant);
+      if (product) return addProduct(product.id);
+    }
+    flash(`No product with barcode ${code}.`);
+  }
+
+  async function charge() {
+    setError(null);
+    if (lines.length === 0) return setError('Add something to sell first.');
+    if (discountValue === null) return setError('Enter the discount like 5 or 5.50.');
+    if (method === 'cash' && (tendered === null || tendered < totals.total)) {
+      return setError('Enter the cash received. It must cover the total.');
+    }
+    if (method === 'utang' && !customerId) return setError('Choose who is buying on utang.');
+    setBusy(true);
+    const { data, error: rpcError } = await supabase.rpc('checkout', {
+      p_store_id: storeId!,
+      p_items: lines.map((line) => ({ product_id: line.product.id, quantity: line.qty })),
+      p_discount: discountValue,
+      p_payment_method: method,
+      p_amount_tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
+      p_customer_id: method === 'utang' ? (customerId ?? undefined) : undefined,
+    });
+    setBusy(false);
+    if (rpcError || !data) {
+      const message = rpcError?.message ?? '';
+      if (/fetch|network|Failed to/i.test(message)) {
+        return setError('No connection. Selling needs the internet for now. Try again when you are back online.');
+      }
+      return setError(message || 'The sale did not go through. Nothing was charged.');
+    }
+    const result = data as unknown as CheckoutResult;
+    // show the new stock right away; Realtime confirms it a moment later (do not touch modified_at)
+    for (const line of lines) catalog.applyLocal({ ...line.product, stock: line.product.stock - line.qty });
+    cart.clear();
+    setDiscountText('');
+    setTenderedText('');
+    setCustomerId(null);
+    setMethod('cash');
+    router.navigate({ pathname: '/receipt', params: { id: result.sale_id } });
+  }
+
+  const visibleCustomers = customers.filter((c) =>
+    c.name.toLowerCase().includes(customerSearch.trim().toLowerCase()),
+  );
+
+  return (
+    <KeyboardAvoidingView style={styles.page} behavior="padding">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={styles.title}>
+          Sell
+        </Text>
+
+        {Platform.OS !== 'web' ? (
+          <View style={styles.gap}>
+            <Button
+              title={scanning ? 'Hide scanner' : 'Scan items'}
+              variant="secondary"
+              onPress={() => setScanning((on) => !on)}
+            />
+            {scanning ? <BarcodeScanner onScan={onScan} height={200} /> : null}
+          </View>
+        ) : null}
+        <Notice message={toast} />
+
+        <Field
+          label="Search products"
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Type a name or barcode"
+        />
+        {matches.map((product) => (
+          <Pressable
+            key={product.id}
+            accessibilityRole="button"
+            onPress={() => {
+              addProduct(product.id);
+              setSearch('');
+            }}
+            style={styles.match}>
+            <Text style={styles.matchName}>{product.name}</Text>
+            <Text style={styles.matchMeta}>
+              {money(product.selling_price, currency)} · {product.stock} left
+            </Text>
+          </Pressable>
+        ))}
+
+        <Card>
+          <Heading>Cart</Heading>
+          {lines.length === 0 ? <Muted>Scan or search to add items.</Muted> : null}
+          {lines.map(({ product, qty, price }) => (
+            <View key={product.id} style={styles.line}>
+              <View style={styles.lineInfo}>
+                <Text style={styles.lineName}>{product.name}</Text>
+                <Text style={styles.matchMeta}>
+                  {money(price, currency)} each · {money(price * qty, currency)}
+                </Text>
+              </View>
+              <View style={styles.stepper}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`One less ${product.name}`}
+                  onPress={() => cart.setQty(product.id, qty - 1)}
+                  style={styles.stepBtn}>
+                  <Text style={styles.stepText}>−</Text>
+                </Pressable>
+                <Text style={styles.qty}>{qty}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`One more ${product.name}`}
+                  onPress={() => {
+                    if (cart.add(product.id, product.stock) === 'at-limit') flash(`Only ${product.stock} in stock.`);
+                  }}
+                  style={styles.stepBtn}>
+                  <Text style={styles.stepText}>+</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${product.name}`}
+                  onPress={() => cart.remove(product.id)}
+                  style={styles.stepBtn}>
+                  <Text style={styles.removeText}>✕</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </Card>
+
+        {lines.length > 0 ? (
+          <>
+            <Card>
+              <Field
+                label="Discount (optional)"
+                value={discountText}
+                onChangeText={setDiscountText}
+                keyboardType="decimal-pad"
+                placeholder="0"
+              />
+              <Row label="Subtotal" value={money(totals.subtotal, currency)} />
+              {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
+              {totals.tax > 0 ? <Row label={`Tax (${store.tax_rate}%)`} value={money(totals.tax, currency)} /> : null}
+              <Row label="Total" value={money(totals.total, currency)} big />
+            </Card>
+
+            <Card>
+              <Heading>Payment</Heading>
+              <View style={styles.chips}>
+                {METHODS.map((m) => {
+                  const blocked = m === 'utang' && !utangAllowed;
+                  return (
+                    <Pressable
+                      key={m}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: method === m, disabled: blocked }}
+                      disabled={blocked}
+                      onPress={() => setMethod(m)}
+                      style={[styles.chip, method === m && styles.chipOn, blocked && styles.chipOff]}>
+                      <Text style={[styles.chipText, method === m && styles.chipTextOn]}>{PAYMENT_LABEL[m]}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {!utangAllowed ? <Muted>Utang is turned off for cashiers. Ask the owner to allow it in More.</Muted> : null}
+
+              {method === 'cash' ? (
+                <>
+                  <Field
+                    label="Cash received"
+                    value={tenderedText}
+                    onChangeText={setTenderedText}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                  />
+                  <View style={styles.chips}>
+                    {[totals.total, 100, 200, 500, 1000]
+                      .filter((amount, i) => i === 0 || amount >= totals.total)
+                      .map((amount, i) => (
+                        <Pressable
+                          key={`${amount}-${i}`}
+                          accessibilityRole="button"
+                          onPress={() => setTenderedText(String(amount))}
+                          style={styles.chip}>
+                          <Text style={styles.chipText}>{i === 0 ? 'Exact' : money(amount, currency)}</Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                  {change !== null ? (
+                    <Row
+                      label={change >= 0 ? 'Change' : 'Short by'}
+                      value={money(Math.abs(Math.round(change * 100) / 100), currency)}
+                      big
+                    />
+                  ) : null}
+                </>
+              ) : null}
+
+              {method === 'utang' && utangAllowed ? (
+                <>
+                  <Field
+                    label="Who is buying on utang?"
+                    value={customerSearch}
+                    onChangeText={setCustomerSearch}
+                    placeholder="Search customers"
+                  />
+                  {customers.length === 0 ? <Muted>No customers yet. Customers get added in the next update.</Muted> : null}
+                  {visibleCustomers.slice(0, 6).map((c) => (
+                    <Pressable
+                      key={c.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: customerId === c.id }}
+                      onPress={() => setCustomerId(c.id)}
+                      style={[styles.match, customerId === c.id && styles.chipOn]}>
+                      <Text style={[styles.matchName, customerId === c.id && styles.chipTextOn]}>{c.name}</Text>
+                      <Text style={[styles.matchMeta, customerId === c.id && styles.chipTextOn]}>
+                        Owes {money(c.credit_balance, currency)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </>
+              ) : null}
+            </Card>
+
+            <ErrorText message={error} />
+            <Button title={`Charge ${money(totals.total, currency)}`} onPress={charge} loading={busy} />
+            <Button title="Clear cart" variant="secondary" onPress={cart.clear} disabled={busy} />
+          </>
+        ) : (
+          <ErrorText message={error} />
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
+
+function Row({ label, value, big }: { label: string; value: string; big?: boolean }) {
+  return (
+    <View style={styles.row}>
+      <Text style={[styles.rowText, big && styles.big]}>{label}</Text>
+      <Text style={[styles.rowText, big && styles.big]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: Colors.cream },
+  content: { padding: 20, gap: 16, paddingBottom: 40 },
+  gap: { gap: 12 },
+  title: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: Colors.mocha,
+    borderBottomWidth: 3,
+    borderBottomColor: Colors.gold,
+    alignSelf: 'flex-start',
+    paddingBottom: 4,
+  },
+  match: {
+    minHeight: Layout.minTapTarget,
+    backgroundColor: Colors.white,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    justifyContent: 'center',
+  },
+  matchName: { fontSize: 16, fontWeight: '600', color: Colors.espresso },
+  matchMeta: { fontSize: 13, color: Colors.grey },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  lineInfo: { flex: 1, minWidth: 140 },
+  lineName: { fontSize: 16, fontWeight: '600', color: Colors.espresso },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  stepBtn: {
+    width: Layout.minTapTarget,
+    height: Layout.minTapTarget,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.cream,
+  },
+  stepText: { fontSize: 22, color: Colors.mocha, fontWeight: '700' },
+  removeText: { fontSize: 16, color: Colors.terracotta },
+  qty: { minWidth: 28, textAlign: 'center', fontSize: 18, fontWeight: '700', color: Colors.espresso },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  rowText: { fontSize: 16, color: Colors.espresso },
+  big: { fontSize: 20, fontWeight: '700', color: Colors.terracotta },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    minHeight: Layout.minTapTarget,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  chipOff: { opacity: 0.4 },
+  chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
+  chipTextOn: { color: Colors.white },
+});
