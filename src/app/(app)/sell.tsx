@@ -1,6 +1,16 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  Vibration,
+  View,
+} from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
 import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
@@ -27,6 +37,9 @@ export default function SellScreen() {
 
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [hit, setHit] = useState<{ text: string; ok: boolean } | null>(null);
+  const flashOpacity = useRef(new Animated.Value(0)).current;
+  const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [search, setSearch] = useState('');
   const [discountText, setDiscountText] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('cash');
@@ -89,25 +102,41 @@ export default function SellScreen() {
     setTimeout(() => setToast((current) => (current === message ? null : current)), 1800);
   }
 
-  function addProduct(productId: string) {
+  /** What the cashier sees and feels on a scan: a green (added) or amber (not added) flash over the
+   *  camera, a banner with the item and how many are now in the cart, and a short or double buzz. */
+  function signal(text: string, ok: boolean) {
+    setHit({ text, ok });
+    if (hitTimer.current) clearTimeout(hitTimer.current);
+    hitTimer.current = setTimeout(() => setHit(null), 1600);
+    flashOpacity.setValue(0.55);
+    Animated.timing(flashOpacity, { toValue: 0, duration: 450, useNativeDriver: true }).start();
+    if (Platform.OS !== 'web') Vibration.vibrate(ok ? 60 : [0, 80, 80, 80]);
+  }
+
+  function addProduct(productId: string, fromScanner = false) {
     const product = catalog.byId(productId);
     if (!product) return;
-    if (product.stock <= 0) return flash(`${product.name} is out of stock.`);
+    const show = fromScanner ? signal : (text: string) => flash(text);
+    if (product.stock <= 0) return show(`${product.name} is out of stock`, false);
+    const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
     const result = cart.add(product.id, product.stock);
-    flash(result === 'added' ? `Added ${product.name}` : `Only ${product.stock} of ${product.name} in stock.`);
+    if (result === 'added') show(`✓ ${product.name} · ${inCart + 1} in cart`, true);
+    else show(`Only ${product.stock} of ${product.name} in stock`, false);
   }
 
   function onScan(raw: string) {
     const code = raw.trim();
     const now = Date.now();
-    // the camera reports the same barcode many times a second; ignore repeats for a moment
-    if (code === lastScan.current.code && now - lastScan.current.at < 1500) return;
+    // The camera reports a barcode many times a second while it is in view. Count it once, and only
+    // count the same barcode again after it has been out of view for a moment (or use the + button).
+    const repeat = code === lastScan.current.code && now - lastScan.current.at < 1200;
     lastScan.current = { code, at: now };
+    if (repeat) return;
     for (const variant of barcodeVariants(code)) {
       const product = catalog.byBarcode(variant);
-      if (product) return addProduct(product.id);
+      if (product) return addProduct(product.id, true);
     }
-    flash(`No product with barcode ${code}.`);
+    signal(`No product with barcode ${code}`, false);
   }
 
   async function charge() {
@@ -164,7 +193,25 @@ export default function SellScreen() {
               variant="secondary"
               onPress={() => setScanning((on) => !on)}
             />
-            {scanning ? <BarcodeScanner onScan={onScan} height={200} /> : null}
+            {scanning ? (
+              <View>
+                <BarcodeScanner onScan={onScan} height={200} />
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.flash,
+                    { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.amber : '#3a9d5d' },
+                  ]}
+                />
+                {hit ? (
+                  <View pointerEvents="none" style={[styles.hit, hit.ok ? styles.hitOk : styles.hitWarn]}>
+                    <Text style={styles.hitText} numberOfLines={2}>
+                      {hit.text}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
         <Notice message={toast} />
@@ -349,6 +396,11 @@ function Row({ label, value, big }: { label: string; value: string; big?: boolea
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
+  flash: { ...StyleSheet.absoluteFillObject, borderRadius: 12 },
+  hit: { position: 'absolute', left: 8, right: 60, top: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  hitOk: { backgroundColor: '#2f7d4a' },
+  hitWarn: { backgroundColor: Colors.terracotta },
+  hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
   title: {
