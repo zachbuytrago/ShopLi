@@ -1,6 +1,16 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { ProductCard } from '@/components/product-card';
 import { Muted } from '@/components/ui';
@@ -17,6 +27,9 @@ export default function ProductsScreen() {
   const catalog = useCatalog();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const { width } = useWindowDimensions();
+  // On a wide web window the list becomes a grid of cards (the dashboard's product grid)
+  const columns = Platform.OS === 'web' && width >= 900 ? Math.max(2, Math.floor((width - 220 - 32) / 340)) : 1;
 
   const canManage = active?.role !== 'cashier';
 
@@ -69,6 +82,9 @@ export default function ProductsScreen() {
       </View>
 
       <FlatList
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
         data={visible}
         keyExtractor={(product) => product.id}
         contentContainerStyle={styles.list}
@@ -76,6 +92,7 @@ export default function ProductsScreen() {
         initialNumToRender={12}
         windowSize={7}
         renderItem={({ item }) => (
+          <View style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 6 } : undefined}>
           <ProductCard
             product={item}
             categoryName={catalog.categoryName(item.category_id)}
@@ -86,6 +103,7 @@ export default function ProductsScreen() {
             onChange={catalog.applyLocal}
             onEdit={(product) => router.navigate({ pathname: '/product-form', params: { id: product.id } })}
           />
+          </View>
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -142,6 +160,7 @@ const styles = StyleSheet.create({
   count: { marginLeft: 'auto', fontSize: 13, color: Colors.grey },
   error: { color: Colors.terracotta, fontSize: 13 },
   list: { padding: 16, paddingTop: 8, paddingBottom: 96, gap: 12 },
+  gridRow: { marginHorizontal: -6 },
   empty: { padding: 24, alignItems: 'center' },
   fab: {
     position: 'absolute',
