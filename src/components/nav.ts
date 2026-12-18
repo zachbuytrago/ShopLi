@@ -6,7 +6,7 @@ import type { Role } from '@/lib/auth';
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type NavItem = {
-  href: '/scan' | '/sell' | '/products' | '/more' | '/home' | '/inventory' | '/customers' | '/receipts' | '/analytics' | '/store';
+  href: '/scan' | '/sell' | '/products' | '/more' | '/home' | '/inventory' | '/customers' | '/receipts' | '/analytics' | '/store' | '/data';
   label: string;
   icon: IconName;
   /** Who sees this in the menu. Row-Level Security in the database is what actually enforces access. */
@@ -29,6 +29,7 @@ export const WEB_NAV: NavItem[] = [
   { href: '/inventory', label: 'Inventory', icon: 'grid-outline', roles: MANAGERS },
   { href: '/products', label: 'Products', icon: 'pricetags-outline' },
   { href: '/customers', label: 'Customers', icon: 'people-outline', roles: MANAGERS },
+  { href: '/data', label: 'Import / Export', icon: 'swap-vertical-outline', roles: MANAGERS },
   { href: '/receipts', label: 'Receipts', icon: 'receipt-outline', roles: ['owner'] },
   { href: '/analytics', label: 'Analytics', icon: 'stats-chart-outline', roles: ['owner'] },
   { href: '/store', label: 'Store', icon: 'storefront-outline', roles: ['owner'] },
