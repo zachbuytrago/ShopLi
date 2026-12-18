@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
+import QRCode from 'react-native-qrcode-svg';
+
 import { Badge, Button, Card, ErrorText, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
+import { JOIN_PREFIX } from '@/lib/join-code';
 import { supabase } from '@/lib/supabase';
 
 /** Who you are, which store, and (for the Owner) the invite code and cashier-utang switch. */
@@ -67,6 +70,12 @@ export function AccountPanel() {
           <Text selectable style={styles.code}>
             {code ? `${code.slice(0, 3)} ${code.slice(3)}` : '…'}
           </Text>
+          {code ? (
+            <View style={styles.qr}>
+              <QRCode value={`${JOIN_PREFIX}${code}`} size={160} />
+              <Muted>Or let them scan this on the “Join a store” screen.</Muted>
+            </View>
+          ) : null}
           <Button
             title={confirmNewCode ? 'Tap again: the old code stops working' : 'Make a new code'}
             variant="secondary"
@@ -96,6 +105,7 @@ export function AccountPanel() {
 const styles = StyleSheet.create({
   column: { gap: 16, width: '100%', maxWidth: 520 },
   store: { fontSize: 18, fontWeight: '600', color: Colors.espresso },
+  qr: { alignItems: 'center', gap: 8, paddingVertical: 8 },
   code: { fontSize: 36, fontWeight: '700', letterSpacing: 4, color: Colors.terracotta, textAlign: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   switchText: { flex: 1, gap: 2 },

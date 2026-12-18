@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text } from 'react-native';
 
 import { AuthShell } from '@/components/auth-shell';
+import { BarcodeScanner } from '@/components/barcode-scanner';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { parseJoinCode } from '@/lib/join-code';
 import { supabase } from '@/lib/supabase';
 
 // Shown after sign-in when the person does not belong to any store yet.
@@ -16,6 +18,7 @@ export default function Welcome() {
   const [joining, setJoining] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   async function createStore() {
     setCreateError(null);
@@ -29,11 +32,11 @@ export default function Welcome() {
     await refresh(); // you are now the Owner; the app opens
   }
 
-  async function joinStore() {
+  async function joinStore(withCode: string = code) {
     setJoinError(null);
-    if (!/^[0-9]{6}$/.test(code)) return setJoinError('The code is 6 digits.');
+    if (!/^[0-9]{6}$/.test(withCode)) return setJoinError('The code is 6 digits.');
     setJoining(true);
-    const { data, error } = await supabase.rpc('join_store', { p_code: code });
+    const { data, error } = await supabase.rpc('join_store', { p_code: withCode });
     if (error) {
       setJoining(false);
       return setJoinError(error.message);
@@ -74,7 +77,28 @@ export default function Welcome() {
           placeholder="123456"
         />
         <ErrorText message={joinError} />
-        <Button title="Join store" onPress={joinStore} loading={joining} variant="secondary" />
+        {scanning ? (
+          <BarcodeScanner
+            height={240}
+            paused={joining}
+            onScan={(scanned) => {
+              const found = parseJoinCode(scanned);
+              if (!found) return setJoinError('That QR code is not a ShopLi store code.');
+              setScanning(false);
+              setCode(found);
+              joinStore(found);
+            }}
+          />
+        ) : null}
+        <Button title="Join store" onPress={() => joinStore()} loading={joining} variant="secondary" />
+        {Platform.OS !== 'web' ? (
+          <Button
+            title={scanning ? 'Close scanner' : 'Scan the owner’s QR code'}
+            variant="secondary"
+            onPress={() => setScanning((on) => !on)}
+            disabled={joining}
+          />
+        ) : null}
       </Card>
 
       <Pressable accessibilityRole="button" onPress={signOut} style={styles.logout}>
