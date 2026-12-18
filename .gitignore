@@ -45,3 +45,6 @@ yarn-error.*
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
+
+# Local data backups (private business data; this repo is public)
+backups/
