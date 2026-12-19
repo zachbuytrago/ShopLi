@@ -52,6 +52,8 @@ export default function AnalyticsScreen() {
     const perDay = new Map<string, number>(keys.map((k) => [k, 0]));
     const perProduct = new Map<string, { name: string; qty: number; revenue: number }>();
     const perCategory = new Map<string, number>();
+    const perHour = new Array<number>(24).fill(0);
+    const hourOf = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: zone });
     let revenue = 0;
     let profit = 0;
     let items = 0;
@@ -61,6 +63,8 @@ export default function AnalyticsScreen() {
       profit += Math.round(profitOf(sale) * 100);
       const key = dayKey(sale.created_at, zone);
       perDay.set(key, (perDay.get(key) ?? 0) + cents);
+      const hour = Number(hourOf.format(new Date(sale.created_at))) % 24;
+      if (Number.isFinite(hour)) perHour[hour] += 1;
       for (const item of sale.sale_items) {
         items += item.quantity;
         const row = perProduct.get(item.product_id) ?? { name: item.product_name, qty: 0, revenue: 0 };
@@ -78,6 +82,7 @@ export default function AnalyticsScreen() {
       items,
       average: inRange.length ? revenue / inRange.length / 100 : 0,
       perDay,
+      perHour,
       top: [...perProduct.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 8),
       categories: [...perCategory.entries()].sort((a, b) => b[1] - a[1]),
     };
@@ -133,6 +138,17 @@ export default function AnalyticsScreen() {
           </Card>
 
           <Card>
+            <Heading>Busiest hours</Heading>
+            <Muted>Number of sales in each hour of the day, over the last {days} days.</Muted>
+            <BarChart
+              bars={summary.perHour
+                .map((value, hour) => ({ key: String(hour), label: hourLabel(hour), value }))
+                .filter((bar, hour) => hour >= 5 || bar.value > 0)}
+              format={(v) => `${v} sale${v === 1 ? '' : 's'}`}
+            />
+          </Card>
+
+          <Card>
             <Heading>Top products</Heading>
             {summary.top.length === 0 ? <Muted>No sales in this period.</Muted> : null}
             {summary.top.map((row) => (
@@ -169,6 +185,12 @@ export default function AnalyticsScreen() {
       </Card>
     </Screen>
   );
+}
+
+/** 0 → "12 AM", 13 → "1 PM" */
+function hourLabel(hour: number): string {
+  const h = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 function Tile({ label, value }: { label: string; value: string }) {
