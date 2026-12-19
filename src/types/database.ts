@@ -386,6 +386,7 @@ export type Database = {
           amount_tendered: number
           cashier_id: string | null
           change_due: number
+          client_ref: string | null
           created_at: string
           customer_id: string | null
           discount: number
@@ -404,6 +405,7 @@ export type Database = {
           amount_tendered?: number
           cashier_id?: string | null
           change_due?: number
+          client_ref?: string | null
           created_at?: string
           customer_id?: string | null
           discount?: number
@@ -421,6 +423,7 @@ export type Database = {
           amount_tendered?: number
           cashier_id?: string | null
           change_due?: number
+          client_ref?: string | null
           created_at?: string
           customer_id?: string | null
           discount?: number
@@ -611,6 +614,7 @@ export type Database = {
       checkout: {
         Args: {
           p_amount_tendered?: number
+          p_client_ref?: string
           p_customer_id?: string
           p_discount?: number
           p_items: Json
