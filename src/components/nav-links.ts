@@ -5,6 +5,7 @@ export type MoreLink = {
   href:
     | '/receipts'
     | '/cash-count'
+    | '/buy-list'
     | '/history'
     | '/customers'
     | '/calculator'
@@ -25,7 +26,8 @@ export type MoreLink = {
 export const MORE_LINKS: MoreLink[] = [
   { href: '/receipts', label: 'Receipts', icon: 'receipt-outline' },
   { href: '/customers', label: 'Customers and utang', icon: 'people-outline', roles: ['owner', 'co_manager'] },
-  { href: '/cash-count', label: 'End-of-day cash count', icon: 'cash-outline', roles: ['owner', 'co_manager'] },
+  { href: '/buy-list', label: 'What to buy', icon: 'cart-outline', roles: ['owner', 'co_manager'] },
+  { href: '/cash-count', label: 'End-of-day cash count and summary', icon: 'cash-outline', roles: ['owner', 'co_manager'] },
   { href: '/history', label: 'Price and stock history', icon: 'time-outline', roles: ['owner', 'co_manager'] },
   { href: '/calculator', label: 'Calculator', icon: 'calculator-outline' },
   { href: '/profile', label: 'Profile', icon: 'person-circle-outline', account: true },
