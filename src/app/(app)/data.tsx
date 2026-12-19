@@ -256,7 +256,9 @@ export default function DataScreen() {
         const { data, error: err } = await supabase.from('products').insert({
           store_id: store.id, name: row.name, barcode: row.barcode || null, category_id,
           selling_price: parseMoney(row.price) ?? 0, cost_price: parseMoney(row.cost) ?? 0,
-          stock: parseWholeNumber(row.stock) ?? 0, low_stock_level: parseWholeNumber(row.low) ?? 0,
+          // empty cells get the same defaults as the Add product form: 999 in stock, warn at 6
+          stock: (row.stock ? parseWholeNumber(row.stock) : null) ?? 999,
+          low_stock_level: (row.low ? parseWholeNumber(row.low) : null) ?? 6,
         }).select().single();
         if (err || !data) failures.push(`${row.name}: ${err?.message ?? 'not saved'}`);
         else {
