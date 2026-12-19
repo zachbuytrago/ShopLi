@@ -6,7 +6,7 @@ import type { Role } from '@/lib/auth';
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type NavItem = {
-  href: '/scan' | '/sell' | '/products' | '/more' | '/home' | '/inventory' | '/customers' | '/receipts' | '/analytics' | '/store' | '/data';
+  href: '/scan' | '/sell' | '/products' | '/more' | '/home' | '/inventory' | '/customers' | '/receipts' | '/analytics' | '/store' | '/data' | '/cash-count' | '/history';
   label: string;
   icon: IconName;
   /** Who sees this in the menu. Row-Level Security in the database is what actually enforces access. */
@@ -30,6 +30,8 @@ export const WEB_NAV: NavItem[] = [
   { href: '/products', label: 'Products', icon: 'pricetags-outline' },
   { href: '/customers', label: 'Customers', icon: 'people-outline', roles: MANAGERS },
   { href: '/data', label: 'Import / Export', icon: 'swap-vertical-outline', roles: MANAGERS },
+  { href: '/cash-count', label: 'Cash count', icon: 'cash-outline', roles: MANAGERS },
+  { href: '/history', label: 'History', icon: 'time-outline', roles: MANAGERS },
   { href: '/receipts', label: 'Receipts', icon: 'receipt-outline', roles: ['owner'] },
   { href: '/analytics', label: 'Analytics', icon: 'stats-chart-outline', roles: ['owner'] },
   { href: '/store', label: 'Store', icon: 'storefront-outline', roles: ['owner'] },
@@ -40,7 +42,7 @@ export function visibleFor(items: NavItem[], role: Role): NavItem[] {
 }
 
 // Pages opened from the phone's More list, so the More tab stays highlighted on them.
-const MORE_PAGES = ['/receipts', '/customers', '/customer', '/calculator', '/profile', '/region', '/about', '/terms', '/faq', '/feedback'];
+const MORE_PAGES = ['/receipts', '/cash-count', '/history', '/customers', '/customer', '/calculator', '/profile', '/region', '/about', '/terms', '/faq', '/feedback'];
 
 export function isActive(pathname: string, href: string): boolean {
   if (href === '/products' && pathname === '/product-form') return true;

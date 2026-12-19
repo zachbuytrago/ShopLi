@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Screen } from '@/components/screen';
+import { Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
+import { Colors } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { money, parseMoney } from '@/lib/format';
+import { dayKey, fetchSales } from '@/lib/stats';
+import { supabase } from '@/lib/supabase';
+
+type Today = { cashSales: number; cashCount: number; tabPayments: number; sales: number; total: number };
+
+const cents = (n: number) => Math.round(n * 100);
+
+// End of day: compare the cash in the drawer with what today's sales say it should be.
+export default function CashCountScreen() {
+  const { active } = useAuth();
+  const [today, setToday] = useState<Today | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [floatText, setFloatText] = useState('');
+  const [countedText, setCountedText] = useState('');
+  const storeId = active?.store.id;
+  const zone = active?.store.time_zone ?? 'Asia/Manila';
+
+  useEffect(() => {
+    if (!storeId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const since = new Date(Date.now() - 36 * 3_600_000).toISOString(); // covers "today" in any time zone
+        const todayKey = dayKey(Date.now(), zone);
+        const sales = (await fetchSales(storeId, since)).filter((s) => dayKey(s.created_at, zone) === todayKey);
+        const { data: entries, error: err } = await supabase
+          .from('customer_tab_entries')
+          .select('amount, created_at')
+          .eq('store_id', storeId)
+          .is('sale_id', null) // payments on the tab, not utang sales or voids
+          .lt('amount', 0)
+          .gte('created_at', since);
+        if (err) throw err;
+        const paid = (entries ?? []).filter((e) => dayKey(e.created_at, zone) === todayKey);
+        if (cancelled) return;
+        const cash = sales.filter((s) => s.payment_method === 'cash');
+        setToday({
+          cashSales: cash.reduce((sum, s) => sum + cents(s.total), 0) / 100,
+          cashCount: cash.length,
+          tabPayments: paid.reduce((sum, e) => sum - cents(e.amount), 0) / 100,
+          sales: sales.length,
+          total: sales.reduce((sum, s) => sum + cents(s.total), 0) / 100,
+        });
+      } catch {
+        if (!cancelled) setError('Could not load today’s sales. Check your connection.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, zone]);
+
+  if (!active) return null;
+  if (active.role === 'cashier') {
+    return (
+      <Screen title="Cash count">
+        <Card>
+          <Muted>Only the owner and co-managers can count the cash.</Muted>
+        </Card>
+      </Screen>
+    );
+  }
+  const currency = active.store.currency;
+  const float = floatText.trim() === '' ? 0 : parseMoney(floatText);
+  const counted = countedText.trim() === '' ? null : parseMoney(countedText);
+  const expected = today && float !== null ? Math.round((float + today.cashSales + today.tabPayments) * 100) / 100 : null;
+  const diff = expected !== null && counted !== null ? Math.round((counted - expected) * 100) / 100 : null;
+
+  return (
+    <Screen title="Cash count">
+      <ErrorText message={error} />
+      {today ? (
+        <Card>
+          <Heading>Today so far</Heading>
+          <Line label={`${today.sales} sale${today.sales === 1 ? '' : 's'} in total`} value={money(today.total, currency)} />
+          <Line label={`Cash sales (${today.cashCount})`} value={money(today.cashSales, currency)} />
+          <Line label="Utang payments received" value={money(today.tabPayments, currency)} />
+          <Muted>Voided sales are left out. Card, e-wallet and utang sales never go into the drawer.</Muted>
+        </Card>
+      ) : error ? null : (
+        <Muted>Loading today’s sales…</Muted>
+      )}
+      <Card>
+        <Field
+          label="Cash you started the day with (change fund)"
+          value={floatText}
+          onChangeText={setFloatText}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+        />
+        <Field
+          label="Cash in the drawer now"
+          value={countedText}
+          onChangeText={setCountedText}
+          keyboardType="decimal-pad"
+          placeholder="Count it and type the total"
+        />
+      </Card>
+      {expected !== null ? (
+        <Card>
+          <Line label="The drawer should have" value={money(expected, currency)} />
+          {diff !== null ? (
+            <>
+              <Text style={[styles.result, diff === 0 ? styles.ok : styles.off]}>
+                {diff === 0
+                  ? 'Exact. Nothing is missing.'
+                  : diff < 0
+                    ? `Short by ${money(Math.abs(diff), currency)}`
+                    : `Over by ${money(diff, currency)}`}
+              </Text>
+              {diff !== 0 ? (
+                <Muted>
+                  Check for sales that were not rung up, change given wrongly, money taken out for supplies, or a voided
+                  sale that was not refunded.
+                </Muted>
+              ) : null}
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+    </Screen>
+  );
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowText}>{label}</Text>
+      <Text style={[styles.rowText, styles.bold]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  rowText: { fontSize: 15, color: Colors.espresso, flexShrink: 1 },
+  bold: { fontWeight: '700' },
+  result: { fontSize: 20, fontWeight: '700', marginTop: 4 },
+  ok: { color: '#4f7d4a' },
+  off: { color: Colors.terracotta },
+});
