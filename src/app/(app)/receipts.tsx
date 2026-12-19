@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  segmentOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   segmentTextOn: { color: Colors.white },
   filterCard: { backgroundColor: Colors.white, borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, padding: 12, gap: 8 },

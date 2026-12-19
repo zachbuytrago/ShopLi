@@ -126,7 +126,7 @@ export default function ProductsScreen() {
             accessibilityLabel="Scan a barcode to check a price"
             onPress={() => router.navigate('/scan')}
             style={styles.scanButton}>
-            <Ionicons name="barcode-outline" size={24} color={Colors.espresso} />
+            <Ionicons name="barcode-outline" size={24} color={Colors.white} />
           </Pressable>
         </View>
 
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     width: Layout.minTapTarget,
     height: Layout.minTapTarget,
     borderRadius: 12,
-    backgroundColor: Colors.cream,
+    backgroundColor: Colors.terracotta,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  segmentOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   segmentCount: { fontWeight: '400', color: Colors.grey },
   countLow: { color: Colors.amberText, fontWeight: '600' },

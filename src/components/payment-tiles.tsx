@@ -9,10 +9,10 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 // The labels are short on purpose. The values (cash, ewallet, card, utang) are the ones the database already uses.
 const TILES: { method: PaymentMethod; label: string; icon: IconName; tint: string; ink: string }[] = [
-  { method: 'cash', label: 'Cash', icon: 'cash-outline', tint: '#e6f4ea', ink: '#15803d' },
+  { method: 'cash', label: 'Cash', icon: 'cash-outline', tint: '#dcfce7', ink: '#15803d' },
   { method: 'ewallet', label: 'E-wallet', icon: 'phone-portrait-outline', tint: '#e8f0fb', ink: '#1d4f8a' },
   { method: 'card', label: 'Card', icon: 'card-outline', tint: '#e9eaf6', ink: '#3f4a8a' },
-  { method: 'utang', label: 'Utang', icon: 'journal-outline', tint: '#fff3d6', ink: '#92400e' },
+  { method: 'utang', label: 'Utang', icon: 'journal-outline', tint: '#ede4fb', ink: '#5b2a9e' },
 ];
 
 /** How the customer pays: one even row of four tiles. The selected tile takes its own colour. */

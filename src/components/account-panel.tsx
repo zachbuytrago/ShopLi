@@ -232,7 +232,7 @@ function AppLockCard() {
 
 const styles = StyleSheet.create({
   storeRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, paddingHorizontal: 12, backgroundColor: Colors.cream },
-  storeRowOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  storeRowOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   storeName: { fontSize: 16, fontWeight: '600', color: Colors.espresso, flexShrink: 1 },
   storeNameOn: { color: Colors.white },
   storeRole: { fontSize: 13, color: Colors.grey },

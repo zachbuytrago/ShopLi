@@ -362,7 +362,7 @@ const styles = StyleSheet.create({
   search: { flex: 1, maxWidth: 420 },
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, justifyContent: 'center', backgroundColor: Colors.white },
-  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   chipText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
   table: { minWidth: 760, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },

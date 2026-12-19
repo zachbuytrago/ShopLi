@@ -25,7 +25,7 @@ export function CategoryButton({
   const look = categoryLook(selectedName);
   const picked = selectedName !== null;
   return (
-    <View style={[styles.selector, picked && { backgroundColor: look.tint, borderColor: look.ink }, style]}>
+    <View style={[styles.selector, picked && { backgroundColor: look.strong, borderColor: look.ink }, style]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Category: ${selectedName ?? 'All categories'}. Tap to choose`}
@@ -81,6 +81,7 @@ export function CategorySheet({
       <ScrollView contentContainerStyle={styles.grid}>
         {items.map((item) => {
           const on = selected === item.key;
+          const look = item.name === null ? null : categoryLook(item.name);
           return (
             <Pressable
               key={item.key ?? '__all'}
@@ -90,7 +91,11 @@ export function CategorySheet({
                 onSelect(item.key);
                 onClose();
               }}
-              style={[styles.cell, on && styles.cellOn]}>
+              style={[
+                styles.cell,
+                look ? { backgroundColor: look.tint, borderColor: look.tint } : null,
+                on && (look ? { backgroundColor: look.strong, borderColor: look.ink } : styles.cellOn),
+              ]}>
               {item.name === null ? (
                 <View style={styles.allIcon}>
                   <Ionicons name="grid-outline" size={20} color={Colors.mocha} />
@@ -99,7 +104,7 @@ export function CategorySheet({
                 <CategoryIcon name={item.name} size={40} />
               )}
               <View style={styles.cellText}>
-                <Text style={styles.cellName} numberOfLines={2}>
+                <Text style={[styles.cellName, look && { color: look.ink }]} numberOfLines={2}>
                   {item.name ?? 'All categories'}
                 </Text>
                 <Text style={styles.cellCount}>
@@ -152,14 +157,19 @@ export function CategoryBar({ categories, totalCount, selected, onSelect, showBe
         {bestPill}
         {[{ key: null as string | null, name: 'All categories' }, ...categories].map((item) => {
           const on = selected === item.key;
+          const look = item.key === null ? null : categoryLook(item.name);
           return (
             <Pressable
               key={item.key ?? '__all'}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               onPress={() => onSelect(item.key)}
-              style={[styles.pill, on && styles.pillOn]}>
-              <Text style={[styles.pillText, on && styles.pillTextOn]}>{item.name}</Text>
+              style={[
+                styles.pill,
+                look ? { backgroundColor: look.tint, borderColor: look.tint } : null,
+                on && (look ? { backgroundColor: look.strong, borderColor: look.ink } : styles.pillOn),
+              ]}>
+              <Text style={[styles.pillText, look && { color: look.ink }, on && !look && styles.pillTextOn]}>{item.name}</Text>
             </Pressable>
           );
         })}
@@ -200,7 +210,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  pillOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  pillOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   pillText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   pillTextOn: { color: Colors.white },
   selector: {
@@ -230,11 +240,11 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 10,
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: Colors.gold,
     backgroundColor: Colors.white,
   },
-  cellOn: { borderColor: Colors.terracotta, borderWidth: 2 },
+  cellOn: { backgroundColor: Colors.accentSoft, borderColor: Colors.terracotta },
   cellText: { flex: 1 },
   cellName: { fontSize: 15, fontWeight: '600', color: Colors.espresso },
   cellCount: { fontSize: 13, color: Colors.grey },

@@ -8,10 +8,11 @@ import { Screen } from '@/components/screen';
 import { Colors, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 
-const SECTIONS: { group: MoreLink['group']; title: string }[] = [
-  { group: 'selling', title: 'Selling' },
-  { group: 'manage', title: 'Records' },
-  { group: 'help', title: 'Account and help' },
+// Each section has its own soft icon colour so the groups are easy to tell apart.
+const SECTIONS: { group: MoreLink['group']; title: string; tint: string; ink: string }[] = [
+  { group: 'selling', title: 'Selling', tint: Colors.accentSoft, ink: Colors.accentDeep },
+  { group: 'manage', title: 'Records', tint: '#dbeafe', ink: '#1d4f91' },
+  { group: 'help', title: 'Account and help', tint: '#e5e9ec', ink: '#3f4b55' },
 ];
 
 export default function MoreScreen() {
@@ -21,7 +22,7 @@ export default function MoreScreen() {
   const links = MORE_LINKS.filter((link) => !link.roles || link.roles.includes(active.role));
   return (
     <Screen title="More">
-      {SECTIONS.map(({ group, title }) => {
+      {SECTIONS.map(({ group, title, tint, ink }) => {
         const items = links.filter((link) => link.group === group);
         if (items.length === 0) return null;
         return (
@@ -36,8 +37,8 @@ export default function MoreScreen() {
                   accessibilityRole="button"
                   onPress={() => router.navigate(link.href)}
                   style={({ pressed }) => [styles.link, i > 0 && styles.divider, pressed && styles.pressed]}>
-                  <View style={styles.iconTile}>
-                    <Ionicons name={link.icon} size={20} color={Colors.espresso} />
+                  <View style={[styles.iconTile, { backgroundColor: tint }]}>
+                    <Ionicons name={link.icon} size={20} color={ink} />
                   </View>
                   <Text style={styles.linkText}>{link.label}</Text>
                   <Ionicons name="chevron-forward" size={18} color={Colors.placeholder} />

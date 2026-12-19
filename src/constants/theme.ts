@@ -6,13 +6,15 @@
 export const Colors = {
   espresso: '#1c1917', // body text
   mocha: '#292524', // headings, selected chips, table headers
-  terracotta: '#854442', // the one accent: primary buttons and links
-  gold: '#d6d3d1', // borders, dividers, empty-photo icons
-  cream: '#f5f5f4', // page background, input fields, text on dark fills
+  terracotta: '#15803d', // the one accent (emerald): primary buttons, links, active tab, selected pills, Scan buttons
+  accentSoft: '#dcfce7', // soft tint of the accent: selected rows, Selling icons on More
+  accentDeep: '#166534', // pressed or "on" state of an accent fill, text on accentSoft
+  gold: '#d5dcd8', // borders, dividers, empty-photo icons
+  cream: '#f1f5f3', // page background, input fields, text on dark fills
   white: '#ffffff', // cards, tables, forms
-  amber: '#d9a441', // low stock fill (badges, flags)
-  amberText: '#92400e', // low stock text
-  danger: '#b42318', // errors, out of stock, amounts that are wrong
+  amber: '#d9a441', // low stock ONLY (badges, flags)
+  amberText: '#92400e', // low stock text ONLY
+  danger: '#b42318', // ONLY errors, out of stock, overdue utang and destructive actions (void, delete)
   ink: '#1c1917', // prices and totals
   grey: '#57534e', // secondary text
   placeholder: '#a8a29e', // hint text inside empty boxes (lighter than real text)

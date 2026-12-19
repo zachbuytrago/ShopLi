@@ -31,7 +31,7 @@ export function PhoneShell() {
           {active?.store.name}
         </Text>
         <View style={styles.status} accessibilityRole="text" accessibilityLabel={online ? 'Online' : 'Offline'}>
-          <View style={[styles.dot, { backgroundColor: online ? Colors.online : Colors.amber }]} />
+          <View style={[styles.dot, { backgroundColor: online ? Colors.online : Colors.placeholder }]} />
           <Text style={styles.statusText}>
             {online ? 'Online' : 'Offline'}
             {waiting > 0 ? ` · ${waiting} to upload` : ''}

@@ -610,7 +610,7 @@ export default function SellScreen() {
               accessibilityState={{ selected: scanning }}
               onPress={() => setScanning((on) => !on)}
               style={[styles.scanBtn, scanning && styles.scanBtnOn]}>
-              <Ionicons name="barcode-outline" size={24} color={scanning ? Colors.white : Colors.espresso} />
+              <Ionicons name={scanning ? 'close' : 'barcode-outline'} size={24} color={Colors.white} />
             </Pressable>
           ) : null}
         </View>
@@ -620,7 +620,7 @@ export default function SellScreen() {
             <BarcodeScanner onScan={onScan} height={200} />
             <Animated.View
               pointerEvents="none"
-              style={[styles.flash, { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.amber : '#3a9d5d' }]}
+              style={[styles.flash, { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.danger : Colors.terracotta }]}
             />
             {hit ? (
               <View pointerEvents="none" style={[styles.hit, hit.ok ? styles.hitOk : styles.hitWarn]}>
@@ -972,8 +972,8 @@ const styles = StyleSheet.create({
   },
   flash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12 },
   hit: { position: 'absolute', left: 8, right: 60, top: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  hitOk: { backgroundColor: '#2f7d4a' },
-  hitWarn: { backgroundColor: Colors.terracotta },
+  hitOk: { backgroundColor: Colors.accentDeep },
+  hitWarn: { backgroundColor: Colors.danger },
   hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
@@ -1036,7 +1036,7 @@ const styles = StyleSheet.create({
   footerChange: { fontSize: 14, fontWeight: '600', color: Colors.online },
   footerShort: { color: Colors.danger },
   footerButton: { minWidth: 150 },
-  pendingCard: { borderWidth: 2, borderColor: Colors.amber, gap: 10 },
+  pendingCard: { borderWidth: 1, borderColor: Colors.gold, gap: 10 },
   pendingError: { color: Colors.danger, fontSize: 14 },
   title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4, color: Colors.espresso },
   searchRow: { flexDirection: 'row', gap: 8 },
@@ -1059,12 +1059,12 @@ const styles = StyleSheet.create({
     height: Layout.minTapTarget,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.gold,
-    backgroundColor: Colors.white,
+    borderColor: Colors.terracotta,
+    backgroundColor: Colors.terracotta,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scanBtnOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  scanBtnOn: { backgroundColor: Colors.accentDeep, borderColor: Colors.accentDeep },
   results: { backgroundColor: Colors.white, borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
   resultRow: {
     minHeight: 60,
@@ -1181,7 +1181,7 @@ const styles = StyleSheet.create({
     color: Colors.espresso,
     textAlign: 'right',
   },
-  weightBad: { borderColor: Colors.terracotta },
+  weightBad: { borderColor: Colors.danger },
   weightUnit: { fontSize: 15, fontWeight: '600', color: Colors.grey },
   weightWarn: { fontSize: 12, color: Colors.danger, flexBasis: '100%' },
   qty: { minWidth: 28, textAlign: 'center', fontSize: 18, fontWeight: '700', color: Colors.espresso },
@@ -1199,7 +1199,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
   },
-  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
   chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
 });
