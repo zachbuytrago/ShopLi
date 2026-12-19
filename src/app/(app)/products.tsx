@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { CategoryButton, CategorySheet } from '@/components/category-picker';
 import { ChipRow } from '@/components/chip-row';
 import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
@@ -35,6 +36,7 @@ export default function ProductsScreen() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<Status>('all');
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null); // the row whose full card is showing
   const { width } = useWindowDimensions();
   // On a wide web window the list becomes a grid of cards (the dashboard's product grid)
@@ -52,6 +54,14 @@ export default function ProductsScreen() {
     }
     return { lowCount: low, outCount: out };
   }, [catalog.products]);
+
+  const categoryList = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of catalog.products) {
+      if (product.category_id) counts.set(product.category_id, (counts.get(product.category_id) ?? 0) + 1);
+    }
+    return catalog.categories.map((c) => ({ key: c.id, name: c.name, count: counts.get(c.id) ?? 0 }));
+  }, [catalog.products, catalog.categories]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -117,34 +127,42 @@ export default function ProductsScreen() {
           </Pressable>
         </View>
 
-        <ChipRow background={Colors.white}>
-          <Chip
-            label={`All ${catalog.products.length}`}
-            on={status === 'all' && categoryId === null}
-            onPress={() => {
-              setStatus('all');
-              setCategoryId(null);
-            }}
-          />
-          {statuses.map((value) => (
-            <Chip
-              key={value}
-              label={STATUS_LABEL[value]}
-              count={value === 'low' ? lowCount : value === 'out' ? outCount : undefined}
-              on={status === value}
-              onPress={() => setStatus(status === value ? 'all' : value)}
+        <View style={styles.filterRow}>
+          {catalog.categories.length > 0 ? (
+            <CategoryButton
+              selectedName={categoryId ? (catalog.categoryName(categoryId) ?? null) : null}
+              onPress={() => setPickerOpen(true)}
+              onClear={() => setCategoryId(null)}
+              style={styles.categoryButton}
             />
-          ))}
-          {catalog.categories.length > 0 ? <View style={styles.chipDivider} /> : null}
-          {catalog.categories.map((category) => (
-            <Chip
-              key={category.id}
-              label={category.name}
-              on={categoryId === category.id}
-              onPress={() => setCategoryId(categoryId === category.id ? null : category.id)}
-            />
-          ))}
-        </ChipRow>
+          ) : null}
+          <View style={styles.statusChips}>
+            <ChipRow background={Colors.white}>
+              <Chip
+                label={`All ${catalog.products.length}`}
+                on={status === 'all'}
+                onPress={() => setStatus('all')}
+              />
+              {statuses.map((value) => (
+                <Chip
+                  key={value}
+                  label={STATUS_LABEL[value]}
+                  count={value === 'low' ? lowCount : value === 'out' ? outCount : undefined}
+                  on={status === value}
+                  onPress={() => setStatus(status === value ? 'all' : value)}
+                />
+              ))}
+            </ChipRow>
+          </View>
+        </View>
+        <CategorySheet
+          visible={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          categories={categoryList}
+          totalCount={catalog.products.length}
+          selected={categoryId}
+          onSelect={setCategoryId}
+        />
       </View>
 
       <FlatList
@@ -320,7 +338,9 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 14, color: Colors.mocha },
   chipTextOn: { color: Colors.white, fontWeight: '600' },
-  chipDivider: { width: 1, height: 20, backgroundColor: Colors.gold, marginHorizontal: 2 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  categoryButton: { flexShrink: 1, maxWidth: '46%', minWidth: 140 },
+  statusChips: { flex: 1 },
   list: { paddingBottom: 104, borderTopWidth: 1, borderTopColor: Colors.cream },
   gridList: { padding: 16, paddingBottom: 104, gap: 12, backgroundColor: Colors.cream },
   gridRow: { marginHorizontal: -6 },

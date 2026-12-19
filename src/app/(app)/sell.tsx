@@ -18,8 +18,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { CategoryIcon } from '@/components/category-icon';
-import { ChipRow } from '@/components/chip-row';
+import { CategoryBar } from '@/components/category-picker';
+import { PaymentTiles } from '@/components/payment-tiles';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
@@ -27,7 +29,7 @@ import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
-import { money, moneyShort, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
+import { currencySymbol, money, moneyShort, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
 import { stockState } from '@/lib/product';
 import { fetchSales } from '@/lib/stats';
@@ -37,9 +39,7 @@ import { isNetworkError, newClientRef, useSalesSync } from '@/lib/sync-sales';
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
 type CheckoutResult = { sale_id: string };
 
-const METHODS: PaymentMethod[] = ['cash', 'ewallet', 'card', 'utang'];
 const NO_CATEGORY = 'No category';
-const BEST = '__best'; // the Best sellers chip
 const BEST_COUNT = 12;
 const TILE_GAP = 8;
 const MEDIA_HEIGHT = 84;
@@ -83,6 +83,7 @@ export default function SellScreen() {
   const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [search, setSearch] = useState('');
   const [discountText, setDiscountText] = useState('');
+  const [discountOpen, setDiscountOpen] = useState(false);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [tenderedText, setTenderedText] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -133,7 +134,8 @@ export default function SellScreen() {
 
   // How often each product sold in the last 30 days (of the sales you can see), to put best sellers first
   const [sold, setSold] = useState<Map<string, number>>(new Map());
-  const [quickCategory, setQuickCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null); // null = All categories
+  const [bestChoice, setBestChoice] = useState<boolean | null>(null); // null = on once something has sold
   useEffect(() => {
     if (!storeId) return;
     let cancelled = false;
@@ -168,15 +170,22 @@ export default function SellScreen() {
         items: items.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)),
       }));
   }, [catalog, sold]);
-  // Chips: Best sellers first (only once something has sold in the last 30 days), then each category.
-  // With no sales yet the Best sellers chip is hidden and the grid opens on the first category.
+  // Best sellers: the top sellers of the last 30 days. The pill is hidden until something has sold.
   const bestSellers = useMemo(() => {
     const all = quickGroups.flatMap((g) => g.items).filter((p) => (sold.get(p.id) ?? 0) > 0);
-    return all.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)).slice(0, BEST_COUNT);
+    return all.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name));
   }, [quickGroups, sold]);
-  const chipNames = [...(bestSellers.length > 0 ? [BEST] : []), ...quickGroups.map((g) => g.name)];
-  const pickedChip = quickCategory && chipNames.includes(quickCategory) ? quickCategory : (chipNames[0] ?? null);
-  const tileProducts = pickedChip === BEST ? bestSellers : (quickGroups.find((g) => g.name === pickedChip)?.items ?? []);
+  const hasBest = bestSellers.length > 0;
+  const bestOn = hasBest && (bestChoice ?? true);
+  // A category that no longer exists (renamed or emptied) falls back to All categories.
+  const pickedCategory = category && quickGroups.some((g) => g.name === category) ? category : null;
+  const pickerCategories = quickGroups.map((g) => ({ key: g.name, name: g.name, count: g.items.length }));
+  const totalTiles = quickGroups.reduce((sum, g) => sum + g.items.length, 0);
+  const tileProducts = useMemo(() => {
+    const inCategory = pickedCategory ? (quickGroups.find((g) => g.name === pickedCategory)?.items ?? []) : quickGroups.flatMap((g) => g.items);
+    if (!bestOn) return inCategory;
+    return bestSellers.filter((p) => inCategory.includes(p)).slice(0, BEST_COUNT);
+  }, [quickGroups, bestSellers, pickedCategory, bestOn]);
   const tileColumns = Math.max(3, Math.floor((gridWidth + TILE_GAP) / (150 + TILE_GAP)));
   const tileWidth = gridWidth > 0 ? Math.floor((gridWidth - TILE_GAP * (tileColumns - 1)) / tileColumns) : 0;
 
@@ -331,6 +340,7 @@ export default function SellScreen() {
     cart.clear();
     setSheetOpen(false);
     setDiscountText('');
+    setDiscountOpen(false);
     setTenderedText('');
     setCustomerId(null);
     setMethod('cash');
@@ -386,85 +396,94 @@ export default function SellScreen() {
               ) : null}
             </View>
 
+            {/* One scrolling area (items, discount, payment). Only the Total and Charge stay pinned below. */}
             <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
               {lines.length === 0 ? <Muted>The cart is empty. Tap a tile or scan to add items.</Muted> : null}
-          {lines.map(({ product, qty, price }) => (
-            <View key={product.id} style={styles.line}>
-              <View style={styles.lineInfo}>
-                <Text style={styles.lineName}>{product.name}</Text>
-                <Text style={styles.matchMeta}>
-                  {money(price, currency)} {product.unit === 'pc' ? 'each' : `per ${product.unit}`} ·{' '}
-                  {money(Math.round(price * qty * 100) / 100, currency)}
-                </Text>
-              </View>
-              <View style={styles.stepper}>
-                {product.unit === 'pc' ? (
-                  <>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`One less ${product.name}`}
-                      onPress={() => cart.setQty(product.id, qty - 1)}
-                      style={styles.stepBtn}>
-                      <Text style={styles.stepText}>−</Text>
-                    </Pressable>
-                    <Text style={styles.qty}>{qty}</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`One more ${product.name}`}
-                      onPress={() => {
-                        if (cart.add(product.id, product.stock) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
-                      }}
-                      style={styles.stepBtn}>
-                      <Text style={styles.stepText}>+</Text>
-                    </Pressable>
-                  </>
-                ) : (
-                  <WeightQty
-                    name={product.name}
-                    qty={qty}
-                    unit={product.unit}
-                    max={product.stock}
-                    onChange={(next) => cart.setQty(product.id, next)}
-                  />
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${product.name}`}
-                  onPress={() => cart.remove(product.id)}
-                  style={styles.stepBtn}>
-                  <Text style={styles.removeText}>✕</Text>
-                </Pressable>
-              </View>
-            </View>
-          ))}
-
+              {lines.map(({ product, qty, price }) => (
+                <View key={product.id} style={styles.cartLine}>
+                  <ProductThumb path={product.image_path} size={44} categoryName={catalog.categoryName(product.category_id)} />
+                  <View style={styles.cartLineBody}>
+                    <View style={styles.cartLineTop}>
+                      <Text style={styles.lineName} numberOfLines={2}>
+                        {product.name}
+                      </Text>
+                      <Text style={styles.lineTotal}>{money(Math.round(price * qty * 100) / 100, currency)}</Text>
+                    </View>
+                    <View style={styles.cartLineBottom}>
+                      <Text style={styles.matchMeta}>
+                        {moneyShort(price, currency)} {product.unit === 'pc' ? 'each' : `per ${product.unit}`}
+                      </Text>
+                      {product.unit === 'pc' ? (
+                        <View style={styles.stepper}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={qty <= 1 ? `Remove ${product.name}` : `One less ${product.name}`}
+                            onPress={() => (qty <= 1 ? cart.remove(product.id) : cart.setQty(product.id, qty - 1))}
+                            style={[styles.stepBtn, qty <= 1 && styles.stepBtnRemove]}>
+                            {qty <= 1 ? (
+                              <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+                            ) : (
+                              <Ionicons name="remove" size={22} color={Colors.mocha} />
+                            )}
+                          </Pressable>
+                          <Text style={styles.qty}>{qty}</Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`One more ${product.name}`}
+                            onPress={() => {
+                              if (cart.add(product.id, product.stock) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
+                            }}
+                            style={styles.stepBtn}>
+                            <Ionicons name="add" size={22} color={Colors.mocha} />
+                          </Pressable>
+                        </View>
+                      ) : (
+                        <View style={styles.stepper}>
+                          <WeightQty
+                            name={product.name}
+                            qty={qty}
+                            unit={product.unit}
+                            max={product.stock}
+                            onChange={(next) => cart.setQty(product.id, next)}
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Remove ${product.name}`}
+                            onPress={() => cart.remove(product.id)}
+                            style={[styles.stepBtn, styles.stepBtnRemove]}>
+                            <Ionicons name="trash-outline" size={20} color={Colors.danger} />
+                          </Pressable>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              ))}
               {lines.length > 0 ? (
                 <>
-                  <Field
-                    label="Discount (optional)"
-                    value={discountText}
-                    onChangeText={setDiscountText}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                  />
+                  <View style={styles.divider} />
+                  {discountOpen || discountText !== '' ? (
+                    <Field
+                      label="Discount"
+                      value={discountText}
+                      onChangeText={setDiscountText}
+                      keyboardType="decimal-pad"
+                      placeholder="0"
+                      prefix={currencySymbol(currency)}
+                    />
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setDiscountOpen(true)}
+                      hitSlop={6}
+                      style={styles.addDiscount}>
+                      <Text style={styles.addDiscountText}>+ Add discount</Text>
+                    </Pressable>
+                  )}
 
                   <Text style={styles.sheetLabel}>Payment</Text>
-                  <View style={styles.chips}>
-                    {METHODS.map((m) => {
-                      const blocked = m === 'utang' && !utangAllowed;
-                      return (
-                        <Pressable
-                          key={m}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: method === m, disabled: blocked }}
-                          disabled={blocked}
-                          onPress={() => setMethod(m)}
-                          style={[styles.chip, method === m && styles.chipOn, blocked && styles.chipOff]}>
-                          <Text style={[styles.chipText, method === m && styles.chipTextOn]}>{PAYMENT_LABEL[m]}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  <PaymentTiles method={method} onChange={setMethod} utangAllowed={utangAllowed} />
+                  {method === 'ewallet' ? <Muted>GCash, Maya, or QR Ph</Muted> : null}
                   {!utangAllowed ? <Muted>Utang is turned off for cashiers. Ask the owner to allow it in More.</Muted> : null}
 
               {method === 'cash' ? (
@@ -475,6 +494,7 @@ export default function SellScreen() {
                     onChangeText={setTenderedText}
                     keyboardType="decimal-pad"
                     placeholder="0.00"
+                    prefix={currencySymbol(currency)}
                   />
                   <View style={styles.chips}>
                     {[totals.total, ...quickCash(totals.total)].map((amount, i) => (
@@ -483,17 +503,10 @@ export default function SellScreen() {
                           accessibilityRole="button"
                           onPress={() => setTenderedText(String(amount))}
                           style={styles.chip}>
-                          <Text style={styles.chipText}>{i === 0 ? 'Exact' : money(amount, currency)}</Text>
+                          <Text style={styles.chipText}>{i === 0 ? 'Exact' : moneyShort(amount, currency)}</Text>
                         </Pressable>
                       ))}
                   </View>
-                  {change !== null ? (
-                    <Row
-                      label={change >= 0 ? 'Change' : 'Short by'}
-                      value={money(Math.abs(Math.round(change * 100) / 100), currency)}
-                      big
-                    />
-                  ) : null}
                 </>
               ) : null}
 
@@ -522,13 +535,15 @@ export default function SellScreen() {
                 </>
               ) : null}
 
-                  <View style={styles.totals}>
-                    <Row label="Subtotal" value={money(totals.subtotal, currency)} />
-                    {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
-                    {totals.tax > 0 ? <Row label={`Tax (${store.tax_rate}%)`} value={money(totals.tax, currency)} /> : null}
-                    <DashedLine />
-                    <Row label="Total" value={money(totals.total, currency)} big />
-                  </View>
+                  {totals.discount > 0 || totals.tax > 0 ? (
+                    <View style={styles.totals}>
+                      <Row label="Subtotal" value={money(totals.subtotal, currency)} />
+                      {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
+                      {totals.tax > 0 ? <Row label={`Tax (${store.tax_rate}%)`} value={money(totals.tax, currency)} /> : null}
+                      <DashedLine />
+                      <Row label="Total" value={money(totals.total, currency)} big />
+                    </View>
+                  ) : null}
                 </>
               ) : null}
             </ScrollView>
@@ -677,24 +692,18 @@ export default function SellScreen() {
           </Card>
         ) : null}
 
-        {chipNames.length > 0 ? (
+        {totalTiles > 0 ? (
           <View style={styles.gap}>
-            {chipNames.length > 1 ? (
-              <ChipRow background={Colors.cream}>
-                {chipNames.map((name) => (
-                  <Pressable
-                    key={name}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: pickedChip === name }}
-                    onPress={() => setQuickCategory(name)}
-                    style={[styles.chip, pickedChip === name && styles.chipOn]}>
-                    <Text style={[styles.chipText, pickedChip === name && styles.chipTextOn]}>
-                      {name === BEST ? 'Best sellers' : name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ChipRow>
-            ) : null}
+            <CategoryBar
+              categories={pickerCategories}
+              totalCount={totalTiles}
+              selected={pickedCategory}
+              onSelect={setCategory}
+              showBest={hasBest}
+              bestOn={bestOn}
+              onToggleBest={() => setBestChoice(!bestOn)}
+              wide={wide}
+            />
             <Text style={styles.hint}>Tap to add. Hold a tile to check its price.</Text>
             <View style={styles.tiles} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
               {tileWidth > 0
@@ -755,6 +764,9 @@ export default function SellScreen() {
                   })
                 : null}
             </View>
+            {tileProducts.length === 0 ? (
+              <Muted>{bestOn ? 'No best sellers in this category yet. Turn off Best sellers to see everything.' : 'Nothing in this category.'}</Muted>
+            ) : null}
           </View>
         ) : (
           <Muted>Products without a barcode appear here as tiles. Search or scan to sell the rest.</Muted>
@@ -774,9 +786,29 @@ export default function SellScreen() {
               accessibilityLabel={`Open the cart: ${itemCount} item${itemCount === 1 ? '' : 's'}, total ${money(totals.total, currency)}`}
               onPress={openSheet}
               style={styles.cartBarInfo}>
-              <Text style={styles.cartBarCount}>
-                {itemCount} item{itemCount === 1 ? '' : 's'} · tap to review
-              </Text>
+              {bar ? (
+                <View style={styles.cartBarNote}>
+                  <Text style={styles.cartBarNoteText} numberOfLines={1}>
+                    {bar.text}
+                  </Text>
+                  {bar.undo ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Undo"
+                      hitSlop={8}
+                      onPress={() => {
+                        bar.undo?.();
+                        setBar(null);
+                      }}>
+                      <Text style={styles.cartBarUndo}>Undo</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : (
+                <Text style={styles.cartBarCount}>
+                  {itemCount} item{itemCount === 1 ? '' : 's'} · tap to review
+                </Text>
+              )}
               <Text style={styles.cartBarTotal}>{moneyShort(totals.total, currency)}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={openSheet} style={styles.cartBarCharge}>
@@ -786,19 +818,18 @@ export default function SellScreen() {
         </View>
       ) : null}
 
-      <Modal visible={sheetOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setSheetOpen(false)}>
-        <KeyboardAvoidingView style={styles.sheetRoot} behavior="padding">
-          <Pressable style={styles.sheetBackdrop} onPress={() => setSheetOpen(false)} accessibilityLabel="Close the cart" />
-          <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-            {cartContent}
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      <BottomSheet
+        visible={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        closeLabel="Close the cart"
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {cartContent}
+      </BottomSheet>
         </>
       )}
 
-      {bar ? (
-        <View pointerEvents="box-none" style={[styles.barWrap, !wide && lines.length > 0 && { bottom: CART_BAR_SPACE }, wide && { right: SIDE_PANEL_WIDTH + 16 }]}>
+      {bar && (wide || lines.length === 0) ? (
+        <View pointerEvents="box-none" style={[styles.barWrap, wide && { right: SIDE_PANEL_WIDTH + 16 }]}>
           <View style={styles.bar} accessibilityLiveRegion="polite">
             <Text style={styles.barText} numberOfLines={2}>
               {bar.text}
@@ -968,6 +999,9 @@ const styles = StyleSheet.create({
   },
   cartBarInfo: { flex: 1, minHeight: 48, justifyContent: 'center' },
   cartBarCount: { fontSize: 13, color: Colors.grey },
+  cartBarNote: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cartBarNoteText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.terracotta },
+  cartBarUndo: { fontSize: 13, fontWeight: '800', color: Colors.terracotta, textDecorationLine: 'underline' },
   cartBarTotal: { fontSize: 24, fontWeight: '800', color: Colors.ink },
   cartBarCharge: {
     minHeight: 48,
@@ -978,8 +1012,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cartBarChargeText: { color: Colors.white, fontSize: 17, fontWeight: '700' },
-  sheetRoot: { flex: 1, justifyContent: 'flex-end' },
-  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(28, 25, 23, 0.45)' },
   sheet: { maxHeight: '90%', backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   grabber: { height: 28, alignItems: 'center', justifyContent: 'center' },
   grabberBar: { width: 40, height: 5, borderRadius: 3, backgroundColor: Colors.gold },
@@ -989,8 +1021,11 @@ const styles = StyleSheet.create({
   sheetClear: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.cream, justifyContent: 'center' },
   sheetClearText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   sheetClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: Colors.gold },
   sheetScroll: { flexShrink: 1 },
-  sheetBody: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
+  sheetBody: { paddingHorizontal: 16, paddingBottom: 10, gap: 10 },
+  addDiscount: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
+  addDiscountText: { fontSize: 15, fontWeight: '600', color: Colors.terracotta },
   sheetLabel: { fontSize: 14, fontWeight: '600', color: Colors.espresso },
   totals: { gap: 8, paddingTop: 4 },
   sheetFooter: { paddingHorizontal: 16, paddingTop: 10, gap: 8, borderTopWidth: 1, borderTopColor: Colors.gold },
@@ -1114,22 +1149,24 @@ const styles = StyleSheet.create({
   },
   matchName: { fontSize: 16, fontWeight: '600', color: Colors.espresso },
   matchMeta: { fontSize: 13, color: Colors.grey },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  lineInfo: { flex: 1, minWidth: 140 },
-  lineName: { fontSize: 16, fontWeight: '600', color: Colors.espresso },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cartLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  cartLineBody: { flex: 1, gap: 6 },
+  cartLineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  cartLineBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  lineName: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '600', color: Colors.espresso },
+  lineTotal: { fontSize: 16, lineHeight: 20, fontWeight: '800', color: Colors.ink },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepBtn: {
-    width: Layout.minTapTarget,
-    height: Layout.minTapTarget,
-    borderRadius: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.cream,
   },
-  stepText: { fontSize: 22, color: Colors.mocha, fontWeight: '700' },
-  removeText: { fontSize: 16, color: Colors.danger },
+  stepBtnRemove: { backgroundColor: Colors.white },
   weightBox: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 190 },
   weightInput: {
     minWidth: 80,
@@ -1163,7 +1200,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
   },
   chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
-  chipOff: { opacity: 0.4 },
   chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
 });
