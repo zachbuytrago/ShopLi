@@ -219,10 +219,10 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { flexGrow: 1, flexBasis: 150, backgroundColor: Colors.white, borderRadius: 12, borderLeftWidth: 4, borderLeftColor: Colors.gold, padding: 16, gap: 4 },
   tileLabel: { fontSize: 13, color: Colors.grey },
-  tileValue: { fontSize: 22, fontWeight: '700', color: Colors.terracotta },
+  tileValue: { fontSize: 22, fontWeight: '700', color: Colors.ink },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   name: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
   value: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
-  out: { color: Colors.terracotta },
+  out: { color: Colors.danger },
 });

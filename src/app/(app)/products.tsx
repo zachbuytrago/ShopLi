@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, color: Colors.mocha, fontWeight: '600' },
   chipTextOn: { color: Colors.cream },
   count: { marginLeft: 'auto', fontSize: 13, color: Colors.grey },
-  error: { color: Colors.terracotta, fontSize: 13 },
+  error: { color: Colors.danger, fontSize: 13 },
   list: { padding: 16, paddingTop: 8, paddingBottom: 96, gap: 12 },
   gridRow: { marginHorizontal: -6 },
   empty: { padding: 24, alignItems: 'center' },

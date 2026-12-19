@@ -142,6 +142,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   name: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
-  value: { fontSize: 15, fontWeight: '700', color: Colors.terracotta },
+  value: { fontSize: 15, fontWeight: '700', color: Colors.ink },
   down: { color: Colors.grey },
 });

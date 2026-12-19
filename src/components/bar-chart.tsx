@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   plot: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, borderBottomWidth: 1, borderBottomColor: Colors.gold },
   grid: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: Colors.gold, opacity: 0.5 },
   slot: { flex: 1, height: '100%', justifyContent: 'flex-end' },
-  bar: { width: '100%', backgroundColor: Colors.gold, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  bar: { width: '100%', backgroundColor: Colors.terracotta, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   barOn: { backgroundColor: Colors.terracotta },
   axis: { flexDirection: 'row', gap: 2 },
   tick: { flex: 1, fontSize: 10, color: Colors.grey },

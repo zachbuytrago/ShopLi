@@ -112,5 +112,5 @@ const styles = StyleSheet.create({
     letterSpacing: 10,
     color: Colors.espresso,
   },
-  error: { color: Colors.terracotta, fontWeight: '600', textAlign: 'center' },
+  error: { color: Colors.danger, fontWeight: '600', textAlign: 'center' },
 });

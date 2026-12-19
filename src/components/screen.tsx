@@ -5,7 +5,7 @@ import { Card, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 
 /**
- * A scrolling cream page with a title. A footer, if given, floats over the bottom of the page (above the keyboard)
+ * A scrolling light-grey page with a title. A footer, if given, floats over the bottom of the page (above the keyboard)
  * with no background, like the + Add product button. The page scrolls far enough that nothing hides behind it.
  */
 export function Screen({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
@@ -56,12 +56,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700',
-    color: Colors.mocha,
-    borderBottomWidth: 3,
-    borderBottomColor: Colors.gold,
-    alignSelf: 'flex-start',
-    paddingBottom: 4,
+    letterSpacing: -0.4,
+    color: Colors.espresso,
   },
 });

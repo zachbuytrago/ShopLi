@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   flexNone: { flex: 1 },
   page: { padding: 20, gap: 12, paddingBottom: 40, backgroundColor: Colors.cream },
   back: { color: Colors.terracotta, fontSize: 16, fontWeight: '600', paddingVertical: 8 },
-  big: { fontSize: 26, fontWeight: '700', color: Colors.terracotta },
+  big: { fontSize: 26, fontWeight: '700', color: Colors.ink },
   body: { fontSize: 15, color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
   entry: {
@@ -253,6 +253,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.gold,
   },
-  amount: { fontSize: 15, fontWeight: '700', color: Colors.terracotta },
+  amount: { fontSize: 15, fontWeight: '700', color: Colors.ink },
   paid: { color: '#2f7d4a' },
 });

@@ -147,11 +147,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   tileLabel: { fontSize: 13, color: Colors.grey },
-  tileValue: { fontSize: 24, fontWeight: '700', color: Colors.terracotta },
+  tileValue: { fontSize: 24, fontWeight: '700', color: Colors.ink },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
   grow: { flex: 1 },
   name: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
   value: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
-  out: { color: Colors.terracotta },
+  out: { color: Colors.danger },
 });

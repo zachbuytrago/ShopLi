@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   name: { fontSize: 16, fontWeight: '700', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
-  total: { fontSize: 16, fontWeight: '700', color: Colors.terracotta },
+  total: { fontSize: 16, fontWeight: '700', color: Colors.ink },
   struck: { textDecorationLine: 'line-through', color: Colors.grey },
   voided: {
     fontSize: 12,

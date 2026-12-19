@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingBottom: 4,
   },
-  big: { fontSize: 26, fontWeight: '700', color: Colors.terracotta },
+  big: { fontSize: 26, fontWeight: '700', color: Colors.ink },
   row: {
     minHeight: Layout.minTapTarget,
     flexDirection: 'row',
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   },
   name: { fontSize: 16, fontWeight: '700', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
-  owed: { fontSize: 16, fontWeight: '700', color: Colors.terracotta },
+  owed: { fontSize: 16, fontWeight: '700', color: Colors.ink },
   clear: { color: Colors.grey, fontWeight: '400' },
   chip: {
     alignSelf: 'flex-start',

@@ -202,5 +202,5 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '700' },
   result: { fontSize: 20, fontWeight: '700', marginTop: 4 },
   ok: { color: '#4f7d4a' },
-  off: { color: Colors.terracotta },
+  off: { color: Colors.danger },
 });
