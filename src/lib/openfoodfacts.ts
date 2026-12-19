@@ -18,7 +18,7 @@ export async function lookupOpenFoodFacts(barcode: string): Promise<FoodInfo | n
   try {
     const url =
       `https://world.openfoodfacts.org/api/v2/product/${barcode}.json` +
-      '?fields=product_name,brands,quantity,image_front_small_url';
+      '?fields=product_name,product_name_en,generic_name,abbreviated_product_name,brands,quantity,image_front_url,image_front_small_url';
     const response = await fetch(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
       signal: controller.signal,
@@ -28,20 +28,28 @@ export async function lookupOpenFoodFacts(barcode: string): Promise<FoodInfo | n
       status?: number;
       product?: {
         product_name?: string;
+        product_name_en?: string;
+        generic_name?: string;
+        abbreviated_product_name?: string;
+        image_front_url?: string;
         brands?: string;
         quantity?: string;
         image_front_small_url?: string;
       };
     };
     const product = body.product;
-    if (body.status !== 1 || !product?.product_name?.trim()) return null;
+    // Many Philippine entries have no plain product_name; fall back to the other name fields.
+    const rawName = [product?.product_name, product?.product_name_en, product?.generic_name, product?.abbreviated_product_name]
+      .map((n) => n?.trim())
+      .find(Boolean);
+    if (body.status !== 1 || !product || !rawName) return null;
     const brand = product.brands?.split(',')[0]?.trim() || null;
     const quantity = product.quantity?.trim() || null;
-    const productName = product.product_name.trim();
+    const productName = rawName;
     const name = [brand && !productName.toLowerCase().includes(brand.toLowerCase()) ? brand : null, productName, quantity]
       .filter(Boolean)
       .join(' ');
-    return { name, brand, quantity, imageUrl: product.image_front_small_url ?? null };
+    return { name, brand, quantity, imageUrl: product.image_front_url ?? product.image_front_small_url ?? null };
   } catch {
     return null; // offline, slow or blocked: the caller falls back to manual entry
   } finally {

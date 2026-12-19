@@ -10,10 +10,11 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { parseMoney, parseWholeNumber } from '@/lib/format';
+import { setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
 
-type Params = { id?: string; copyFrom?: string; barcode?: string; name?: string };
+type Params = { id?: string; copyFrom?: string; barcode?: string; name?: string; photo?: string };
 
 type FormState = {
   name: string;
@@ -60,6 +61,7 @@ export default function ProductFormScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [photoUsed, setPhotoUsed] = useState(false); // the online photo belongs to the first product saved only
 
   // Fill the form once the product we are editing or copying is available.
   const sourceId = source?.id;
@@ -202,6 +204,17 @@ export default function ProductFormScreen() {
         .single();
       if (insertError) throw insertError;
       catalog.applyLocal(data);
+
+      // A photo found on Open Food Facts comes along with the product. If it fails, the product is still saved.
+      if (params.photo && !photoUsed) {
+        setPhotoUsed(true);
+        try {
+          const imagePath = await setProductPhotoFromUrl(storeId, data.id, params.photo);
+          catalog.applyLocal({ ...data, image_path: imagePath });
+        } catch {
+          setSaved('Saved, but the online photo could not be added. You can add one from the product.');
+        }
+      }
 
       if (addNext) {
         // Keep the category so aisle-by-aisle cataloguing is quick.

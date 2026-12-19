@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
 
@@ -72,6 +73,24 @@ export async function setProductPhoto(
   }
   if (previousPath) await supabase.storage.from(BUCKET).remove([previousPath]);
   return path;
+}
+
+/** Downloads a picture from the internet (such as an Open Food Facts photo) and saves it as the product's photo. */
+export async function setProductPhotoFromUrl(storeId: string, productId: string, url: string): Promise<string> {
+  if (!/^https:\/\//.test(url)) throw new Error('Only secure picture links are used.');
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Could not download the picture.');
+  const blob = await response.blob();
+  const uri = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the picture.'));
+    reader.readAsDataURL(blob);
+  });
+  const { width, height } = await new Promise<{ width: number; height: number }>((resolve, reject) =>
+    Image.getSize(url, (w, h) => resolve({ width: w, height: h }), reject),
+  );
+  return setProductPhoto(storeId, productId, { uri, width, height }, null);
 }
 
 export async function removeProductPhoto(productId: string, path: string): Promise<void> {

@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -103,7 +104,12 @@ export default function ScanScreen() {
                 result.online === 'loading' ? (
                   <Muted>Looking it up on Open Food Facts…</Muted>
                 ) : result.online ? (
-                  <Text style={styles.found}>Found online: {result.online.name}</Text>
+                  <View style={styles.foundRow}>
+                    {result.online.imageUrl ? (
+                      <Image source={{ uri: result.online.imageUrl }} style={styles.foundImage} contentFit="cover" />
+                    ) : null}
+                    <Text style={[styles.found, styles.flex]}>Found online: {result.online.name}</Text>
+                  </View>
                 ) : (
                   <Muted>Not found online either. You can still add it by hand.</Muted>
                 )
@@ -119,7 +125,9 @@ export default function ScanScreen() {
                     pathname: '/product-form',
                     params: {
                       barcode: result.code,
-                      ...(result.online && result.online !== 'loading' ? { name: result.online.name } : {}),
+                      ...(result.online && result.online !== 'loading'
+                        ? { name: result.online.name, ...(result.online.imageUrl ? { photo: result.online.imageUrl } : {}) }
+                        : {}),
                     },
                   })
                 }
@@ -140,5 +148,8 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 12 },
   code: { fontSize: 20, fontWeight: '700', color: Colors.espresso, letterSpacing: 1 },
   found: { fontSize: 15, color: Colors.mocha },
+  flex: { flex: 1 },
+  foundRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  foundImage: { width: 64, height: 64, borderRadius: 8, backgroundColor: Colors.cream },
   spacer: { height: 8 },
 });
