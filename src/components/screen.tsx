@@ -37,11 +37,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
   content: { padding: 20, gap: 16, alignItems: 'stretch' },
   footer: {
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.gold,
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
     gap: 8,
   },
   title: {
