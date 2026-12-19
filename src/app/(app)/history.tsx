@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Screen } from '@/components/screen';
+import { Button, Card, ErrorText, Muted } from '@/components/ui';
+import { Colors } from '@/constants/theme';
+import { useAuth } from '@/lib/auth';
+import { useCatalog } from '@/lib/catalog';
+import { money, timeAgo } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+
+type PriceRow = { id: string; product_id: string; price_type: string; old_price: number; new_price: number; changed_by: string | null; created_at: string };
+type StockRow = { id: string; product_id: string; change_amount: number; reason: string; changed_by: string | null; created_at: string };
+
+const PAGE = 40;
+const REASON: Record<string, string> = { sale: 'Sold', restock: 'Restocked', correction: 'Stock edited', void: 'Sale voided' };
+
+// Who changed which price or stock, and when. The database records every change; this just shows it.
+export default function HistoryScreen() {
+  const { active } = useAuth();
+  const catalog = useCatalog();
+  const [tab, setTab] = useState<'price' | 'stock'>('price');
+  const [prices, setPrices] = useState<PriceRow[]>([]);
+  const [stock, setStock] = useState<StockRow[]>([]);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const storeId = active?.store.id;
+
+  const load = useCallback(
+    async (offset: number) => {
+      if (!storeId) return;
+      setLoading(true);
+      setError(null);
+      if (tab === 'price') {
+        const { data, error: err } = await supabase
+          .from('price_history')
+          .select('id, product_id, price_type, old_price, new_price, changed_by, created_at')
+          .eq('store_id', storeId)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + PAGE - 1);
+        if (err) setError('Could not load the history. Check your connection.');
+        else {
+          setPrices((prev) => (offset === 0 ? data : [...prev, ...data]));
+          setMore(data.length === PAGE);
+        }
+      } else {
+        const { data, error: err } = await supabase
+          .from('stock_history')
+          .select('id, product_id, change_amount, reason, changed_by, created_at')
+          .eq('store_id', storeId)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + PAGE - 1);
+        if (err) setError('Could not load the history. Check your connection.');
+        else {
+          setStock((prev) => (offset === 0 ? data : [...prev, ...data]));
+          setMore(data.length === PAGE);
+        }
+      }
+      setLoading(false);
+    },
+    [storeId, tab],
+  );
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: load the list when the tab changes
+    load(0);
+  }, [load]);
+
+  if (!active) return null;
+  if (active.role === 'cashier') {
+    return (
+      <Screen title="History">
+        <Card>
+          <Muted>Only the owner and co-managers can see the history.</Muted>
+        </Card>
+      </Screen>
+    );
+  }
+  const currency = active.store.currency;
+  const nameOf = (id: string) => catalog.byId(id)?.name ?? 'Removed product';
+  const who = (id: string | null) => catalog.memberName(id) ?? 'Someone';
+
+  return (
+    <Screen title="History">
+      <View style={styles.tabs}>
+        {(['price', 'stock'] as const).map((t) => (
+          <Pressable
+            key={t}
+            accessibilityRole="button"
+            accessibilityState={{ selected: tab === t }}
+            onPress={() => setTab(t)}
+            style={[styles.tab, tab === t && styles.tabOn]}>
+            <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>{t === 'price' ? 'Price changes' : 'Stock changes'}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <ErrorText message={error} />
+      {tab === 'price'
+        ? prices.map((row) => (
+            <View key={row.id} style={styles.item}>
+              <View style={styles.grow}>
+                <Text style={styles.name}>{nameOf(row.product_id)}</Text>
+                <Text style={styles.meta}>
+                  {row.price_type === 'cost' ? 'Cost' : 'Selling price'} · {who(row.changed_by)} · {timeAgo(row.created_at)}
+                </Text>
+              </View>
+              <Text style={styles.value}>
+                {money(row.old_price, currency)} → {money(row.new_price, currency)}
+              </Text>
+            </View>
+          ))
+        : stock.map((row) => (
+            <View key={row.id} style={styles.item}>
+              <View style={styles.grow}>
+                <Text style={styles.name}>{nameOf(row.product_id)}</Text>
+                <Text style={styles.meta}>
+                  {REASON[row.reason] ?? row.reason} · {who(row.changed_by)} · {timeAgo(row.created_at)}
+                </Text>
+              </View>
+              <Text style={[styles.value, row.change_amount < 0 && styles.down]}>
+                {row.change_amount > 0 ? '+' : ''}
+                {row.change_amount}
+              </Text>
+            </View>
+          ))}
+      {!loading && !error && (tab === 'price' ? prices : stock).length === 0 ? <Muted>Nothing recorded yet.</Muted> : null}
+      {more ? (
+        <Button title="Load more" variant="secondary" loading={loading} onPress={() => load((tab === 'price' ? prices : stock).length)} />
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  tabs: { flexDirection: 'row', gap: 8 },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white },
+  tabOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  tabText: { fontWeight: '600', color: Colors.mocha },
+  tabTextOn: { color: Colors.white },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, padding: 12 },
+  grow: { flex: 1 },
+  name: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
+  meta: { fontSize: 13, color: Colors.grey },
+  value: { fontSize: 15, fontWeight: '700', color: Colors.terracotta },
+  down: { color: Colors.grey },
+});
