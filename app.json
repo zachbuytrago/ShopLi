@@ -77,6 +77,14 @@
         "projectId": "25ed0d7c-6c63-42e3-a4fd-c20d0290fdbb"
       }
     },
-    "owner": "zacxhy1"
+    "owner": "zacxhy1",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/25ed0d7c-6c63-42e3-a4fd-c20d0290fdbb",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
