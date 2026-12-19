@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Pager, usePage } from '@/components/pager';
 import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
@@ -11,6 +12,8 @@ import { receiptLabel } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
 
 type Customer = { id: string; name: string; phone: string | null; notes: string | null; credit_balance: number };
+const PAGE_SIZE = 20;
+
 type Entry = {
   id: string;
   amount: number;
@@ -36,6 +39,7 @@ export default function CustomerScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const storeId = active?.store.id;
+  const [page, setPage] = usePage(id ?? '');
 
   const load = useCallback(async () => {
     if (!id || !storeId) return;
@@ -51,7 +55,7 @@ export default function CustomerScreen() {
         .select('id, amount, sale_id, recorded_by, created_at, sales(receipt_no)')
         .eq('customer_id', id)
         .order('created_at', { ascending: false })
-        .limit(100),
+        .limit(500),
     ]);
     if (c.error || !c.data) return setError('That customer could not be found.');
     setCustomer(c.data as Customer);
@@ -195,7 +199,7 @@ export default function CustomerScreen() {
         <Card>
           <Heading>History</Heading>
           {entries.length === 0 ? <Muted>No utang or payments yet.</Muted> : null}
-          {entries.map((entry) => {
+          {entries.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((entry) => {
             const isCharge = entry.amount > 0;
             const who = catalog.memberName(entry.recorded_by);
             return (
@@ -222,6 +226,7 @@ export default function CustomerScreen() {
               </Pressable>
             );
           })}
+          <Pager page={page} pageSize={PAGE_SIZE} total={entries.length} onChange={setPage} />
         </Card>
 
         {customer.credit_balance <= 0 ? (
@@ -242,7 +247,7 @@ const styles = StyleSheet.create({
   flexNone: { flex: 1 },
   page: { padding: 20, gap: 12, paddingBottom: 40, backgroundColor: Colors.cream },
   back: { color: Colors.terracotta, fontSize: 16, fontWeight: '600', paddingVertical: 8 },
-  big: { fontSize: 26, fontWeight: '700', color: Colors.terracotta },
+  big: { fontSize: 26, fontWeight: '700', color: Colors.ink },
   body: { fontSize: 15, color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
   entry: {
@@ -253,6 +258,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.gold,
   },
-  amount: { fontSize: 15, fontWeight: '700', color: Colors.terracotta },
+  amount: { fontSize: 15, fontWeight: '700', color: Colors.ink },
   paid: { color: '#2f7d4a' },
 });

@@ -1,3 +1,4 @@
+import { Baloo2_700Bold, Baloo2_800ExtraBold, useFonts } from '@expo-google-fonts/baloo-2';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -7,14 +8,15 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 
 SplashScreen.preventAutoHideAsync();
 
-function RootNavigator() {
+function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { ready, session, active } = useAuth();
+  const show = ready && fontsReady;
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+    if (show) SplashScreen.hideAsync();
+  }, [show]);
 
-  if (!ready) return null; // the splash screen stays up until we know who is signed in
+  if (!show) return null; // the splash screen stays up until we know who is signed in and the heading font is in
 
   const signedIn = session !== null;
   const hasStore = active !== null;
@@ -36,10 +38,12 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  // If the font fails to load, carry on with the system font rather than keeping the splash screen up.
+  const [fontsLoaded, fontError] = useFonts({ Baloo2_700Bold, Baloo2_800ExtraBold });
   return (
     <AuthProvider>
       <StatusBar style="light" />
-      <RootNavigator />
+      <RootNavigator fontsReady={fontsLoaded || !!fontError} />
     </AuthProvider>
   );
 }

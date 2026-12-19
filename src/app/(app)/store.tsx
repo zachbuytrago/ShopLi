@@ -185,5 +185,5 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
-  remove: { color: Colors.terracotta },
+  remove: { color: Colors.danger },
 });

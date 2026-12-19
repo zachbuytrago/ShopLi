@@ -97,7 +97,7 @@ export function ProductCard({
   return (
     <View style={[styles.card, state === 'low' && styles.cardLow, state === 'out' && styles.cardOut]}>
       <View style={styles.topRow}>
-        {product.image_path ? <ProductThumb path={product.image_path} /> : null}
+        <ProductThumb path={product.image_path} categoryName={categoryName} size={48} />
         <View style={styles.flex}>
           <Text style={styles.name} numberOfLines={2}>
             {product.name}
@@ -212,14 +212,14 @@ const styles = StyleSheet.create({
     gap: 10,
     ...Shadow.card,
   },
-  cardLow: { borderLeftColor: Colors.amber },
-  cardOut: { borderLeftColor: Colors.terracotta },
+  cardLow: { borderLeftWidth: 4, borderLeftColor: Colors.amber },
+  cardOut: { borderLeftWidth: 4, borderLeftColor: Colors.danger },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   name: { fontSize: 17, fontWeight: '700', color: Colors.mocha },
   meta: { fontSize: 13, color: Colors.grey, marginTop: 2 },
   iconButton: { width: Layout.minTapTarget, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
   priceBlock: { minHeight: Layout.minTapTarget, justifyContent: 'center' },
-  price: { fontSize: 30, fontWeight: '700', color: Colors.terracotta },
+  price: { fontSize: 28, fontWeight: '700', color: Colors.ink },
   stamp: { fontSize: 12, color: Colors.grey },
   editBox: { gap: 10 },
   priceInput: {
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 24,
     fontWeight: '700',
-    color: Colors.terracotta,
+    color: Colors.ink,
   },
   conflict: { gap: 10, backgroundColor: Colors.cream, borderRadius: 8, padding: 10 },
   conflictText: { fontSize: 14, color: Colors.espresso },

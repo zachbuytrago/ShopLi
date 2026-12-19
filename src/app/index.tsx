@@ -8,5 +8,5 @@ export default function Index() {
   const { session, active } = useAuth();
   if (!session) return <Redirect href="/login" />;
   if (!active) return <Redirect href="/welcome" />;
-  return <Redirect href={Platform.OS === 'web' ? '/home' : '/scan'} />;
+  return <Redirect href={Platform.OS === 'web' ? '/home' : '/sell'} />;
 }

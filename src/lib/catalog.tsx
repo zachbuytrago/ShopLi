@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import {
   getLastSync,
@@ -35,6 +35,8 @@ type CatalogState = {
   memberName: (userId: string | null) => string | null;
   syncing: boolean;
   error: string | null;
+  /** false when the live connection is down (no signal); selling still works from the phone's copy */
+  online: boolean;
   /** Put a row you just wrote into the local copy right away; Realtime confirms it a moment later */
   applyLocal: (product: ProductRow) => void;
   applyLocalCategory: (category: CategoryRow) => void;
@@ -49,6 +51,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
   const [members, setMembers] = useState<Record<string, string>>({});
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
   const running = useRef(false);
 
   const merge = useCallback((incoming: ProductRow[]) => {
@@ -171,16 +174,31 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
+          setOnline(true);
           if (subscribedBefore) sync(); // reconnected: catch up on anything we missed
           subscribedBefore = true;
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setOnline(false);
         }
       });
+
+    // A browser tells us at once when the connection drops or returns.
+    const goOnline = () => setOnline(true);
+    const goOffline = () => setOnline(false);
+    if (Platform.OS === 'web') {
+      window.addEventListener('online', goOnline);
+      window.addEventListener('offline', goOffline);
+    }
 
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync();
     });
 
     return () => {
+      if (Platform.OS === 'web') {
+        window.removeEventListener('online', goOnline);
+        window.removeEventListener('offline', goOffline);
+      }
       appState.remove();
       supabase.removeChannel(channel);
     };
@@ -204,6 +222,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
       memberName: (userId) => (userId ? (members[userId] ?? null) : null),
       syncing,
       error,
+      online,
       applyLocal: (product) => merge([product]),
       applyLocalCategory: (category) =>
         setCategories((prev) =>
@@ -213,7 +232,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
         ),
       sync,
     };
-  }, [rows, categories, members, syncing, error, merge, sync]);
+  }, [rows, categories, members, syncing, error, online, merge, sync]);
 
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }

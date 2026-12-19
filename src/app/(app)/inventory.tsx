@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Screen } from '@/components/screen';
+import { Screen, type ScrollHandle } from '@/components/screen';
 import { Button, ErrorText, Field, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney, parseQuantity, unitSuffix } from '@/lib/format';
+import { useWide } from '@/lib/layout';
 import { stockState } from '@/lib/product';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
+
+const UNIT_NAME: Record<string, string> = { pc: 'Piece', kg: 'Kilo', g: 'Gram', L: 'Liter', mL: 'Milliliter' };
 
 type SortKey = 'name' | 'selling_price' | 'cost_price' | 'stock';
 const PAGE = 25;
@@ -18,6 +21,8 @@ const PAGE = 25;
 export default function InventoryScreen() {
   const { active } = useAuth();
   const catalog = useCatalog();
+  const wide = useWide();
+  const scrollRef = useRef<ScrollHandle>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
@@ -70,22 +75,22 @@ export default function InventoryScreen() {
   }
 
   return (
-    <Screen title="Inventory">
+    <Screen title="Inventory" scrollRef={scrollRef}>
       <View style={styles.toolbar}>
         <View style={styles.search}>
           <Field label="Search" value={query} onChangeText={(t) => { setQuery(t); setPage(0); }} placeholder="Name or barcode" />
         </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <View style={styles.chips}>
         <Chip label="All" on={!category} onPress={() => { setCategory(null); setPage(0); }} />
         {catalog.categories.map((c) => (
           <Chip key={c.id} label={c.name} on={category === c.id} onPress={() => { setCategory(c.id); setPage(0); }} />
         ))}
-      </ScrollView>
+      </View>
       <ErrorText message={error} />
       <Notice message={message} />
 
-      {restocking ? (
+      {restocking && !wide ? (
         <RestockPanel
           product={restocking}
           onDone={(text, updated) => {
@@ -97,37 +102,58 @@ export default function InventoryScreen() {
         />
       ) : null}
 
-      <ScrollView horizontal>
-        <View style={styles.table}>
-          <View style={styles.headRow}>
-            {header('name', 'Product', styles.cName)}
-            <Text style={[styles.th, styles.cCat]}>Category</Text>
-            {header('selling_price', 'Price', styles.cNum)}
-            {header('cost_price', 'Cost', styles.cNum)}
-            {header('stock', 'Stock', styles.cNum)}
-            <Text style={[styles.th, styles.cAct]}> </Text>
+      <View style={wide ? styles.split : null}>
+        <ScrollView horizontal style={wide ? styles.splitMain : null} contentContainerStyle={styles.tableScroll}>
+          <View style={styles.table}>
+            <View style={styles.headRow}>
+              {header('name', 'Product', styles.cName)}
+              <Text style={[styles.th, styles.cCat]}>Category</Text>
+              {header('selling_price', 'Price', styles.cNum)}
+              {header('cost_price', 'Cost', styles.cNum)}
+              {header('stock', 'Stock', styles.cNum)}
+              <Text style={[styles.th, styles.cUnit]}>Sold by</Text>
+              <Text style={[styles.th, styles.cLow]}>Low at</Text>
+              <Text style={[styles.th, styles.cStatus]}>Status</Text>
+              <Text style={[styles.th, styles.cAct]}> </Text>
+            </View>
+            {visible.map((p, i) => (
+              <Row
+                key={p.id}
+                product={p}
+                striped={i % 2 === 1}
+                restocking={restocking?.id === p.id}
+                categoryName={catalog.categoryName(p.category_id)}
+                currency={currency}
+                onSaved={(updated) => {
+                  catalog.applyLocal(updated);
+                  setError(null);
+                }}
+                onError={setError}
+                onRestock={() => {
+                  setMessage(null);
+                  setRestocking(p);
+                  // The restock panel sits at the top (beside the table on a computer), so bring it into view.
+                  scrollRef.current?.scrollTo({ y: 0, animated: true });
+                }}
+              />
+            ))}
+            {visible.length === 0 ? <Muted>No products match.</Muted> : null}
           </View>
-          {visible.map((p, i) => (
-            <Row
-              key={p.id}
-              product={p}
-              striped={i % 2 === 1}
-              categoryName={catalog.categoryName(p.category_id)}
-              currency={currency}
-              onSaved={(updated) => {
-                catalog.applyLocal(updated);
-                setError(null);
+        </ScrollView>
+        {restocking && wide ? (
+          <View style={styles.splitSide}>
+            <RestockPanel
+              product={restocking}
+              onDone={(text, updated) => {
+                setRestocking(null);
+                setMessage(text);
+                if (updated) catalog.applyLocal(updated);
               }}
-              onError={setError}
-              onRestock={() => {
-                setMessage(null);
-                setRestocking(p);
-              }}
+              onCancel={() => setRestocking(null)}
             />
-          ))}
-          {visible.length === 0 ? <Muted>No products match.</Muted> : null}
-        </View>
-      </ScrollView>
+          </View>
+        ) : null}
+      </View>
 
       <View style={styles.pager}>
         <Button title="‹ Previous" variant="secondary" onPress={() => setPage(Math.max(0, safePage - 1))} disabled={safePage === 0} />
@@ -151,6 +177,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 type RowProps = {
   product: ProductRow;
   striped: boolean;
+  restocking: boolean;
   categoryName: string | null;
   currency: string;
   onSaved: (product: ProductRow) => void;
@@ -158,10 +185,10 @@ type RowProps = {
   onRestock: () => void;
 };
 
-function Row({ product, striped, categoryName, currency, onSaved, onError, onRestock }: RowProps) {
+function Row({ product, striped, restocking, categoryName, currency, onSaved, onError, onRestock }: RowProps) {
   const state = stockState(product);
   return (
-    <View style={[styles.row, striped && styles.striped, state !== 'ok' && styles.lowRow]}>
+    <View style={[styles.row, striped && styles.striped, state !== 'ok' && styles.lowRow, restocking && styles.restockingRow]}>
       <Text style={[styles.cell, styles.cName]} numberOfLines={1}>
         {product.name}
       </Text>
@@ -171,6 +198,16 @@ function Row({ product, striped, categoryName, currency, onSaved, onError, onRes
       <PriceCell product={product} type="selling" currency={currency} onSaved={onSaved} onError={onError} />
       <PriceCell product={product} type="cost" currency={currency} onSaved={onSaved} onError={onError} />
       <StockCell product={product} onSaved={onSaved} onError={onError} />
+      <Text style={[styles.cell, styles.cUnit, styles.muted]}>{UNIT_NAME[product.unit] ?? product.unit}</Text>
+      <Text style={[styles.cell, styles.cLow, styles.muted]}>
+        {product.low_stock_level}
+        {unitSuffix(product.unit)}
+      </Text>
+      <View style={styles.cStatus}>
+        <Text style={[styles.badge, state === 'low' && styles.badgeLow, state === 'out' && styles.badgeOut]}>
+          {state === 'out' ? 'Out of stock' : state === 'low' ? 'Low stock' : 'In stock'}
+        </Text>
+      </View>
       <View style={styles.cAct}>
         <Pressable accessibilityRole="button" onPress={onRestock} style={styles.restockBtn}>
           <Text style={styles.restockText}>Restock</Text>
@@ -365,18 +402,38 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
-  table: { minWidth: 760, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
+  tableScroll: { flexGrow: 1 },
+  split: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  splitMain: { flex: 1, minWidth: 0 },
+  splitSide: { width: 280 },
+  table: { flexGrow: 1, minWidth: 880, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
   headRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.mocha, paddingHorizontal: 8, minHeight: 44 },
   th: { color: Colors.cream, fontWeight: '700', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.gold },
   striped: { backgroundColor: '#fffaf3' },
+  restockingRow: { backgroundColor: Colors.cream },
   lowRow: { borderLeftWidth: 3, borderLeftColor: Colors.amber },
   cell: { fontSize: 14, color: Colors.espresso },
   muted: { color: Colors.grey },
-  cName: { width: 260, paddingRight: 8 },
-  cCat: { width: 150, paddingRight: 8 },
-  cNum: { width: 96 },
-  cAct: { width: 100, alignItems: 'flex-end' },
+  cName: { flex: 1, minWidth: 160, paddingRight: 8 },
+  cCat: { width: 130, paddingRight: 8 },
+  cNum: { width: 80 },
+  cUnit: { width: 84, paddingRight: 8 },
+  cLow: { width: 64, paddingRight: 8 },
+  cStatus: { width: 110, alignItems: 'flex-start' },
+  cAct: { width: 90, alignItems: 'flex-end' },
+  // Amber is only for low stock and red only for out of stock, the same as on the phone.
+  badge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.grey,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  badgeLow: { color: Colors.amberText, backgroundColor: '#fff3d6' },
+  badgeOut: { color: Colors.danger, backgroundColor: '#fde7e5' },
   input: {
     height: 36,
     borderWidth: 1,
@@ -391,7 +448,7 @@ const styles = StyleSheet.create({
   saving: { opacity: 0.5 },
   restockBtn: { minHeight: 32, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: Colors.terracotta },
   restockText: { fontSize: 13, fontWeight: '600', color: Colors.terracotta },
-  panel: { backgroundColor: Colors.white, borderRadius: 12, borderLeftWidth: 4, borderLeftColor: Colors.gold, padding: 16, gap: 10, maxWidth: 420 },
+  panel: { backgroundColor: Colors.white, borderRadius: 12, borderLeftWidth: 4, borderLeftColor: Colors.terracotta, padding: 16, gap: 10, maxWidth: 420 },
   panelTitle: { fontSize: 17, fontWeight: '700', color: Colors.mocha },
   pager: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   pageText: { color: Colors.grey, fontSize: 14 },

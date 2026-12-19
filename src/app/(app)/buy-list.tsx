@@ -86,5 +86,5 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   name: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.espresso },
   value: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
-  out: { color: Colors.terracotta },
+  out: { color: Colors.danger },
 });

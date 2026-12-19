@@ -37,16 +37,33 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/** A labelled text box. `prefix` sits inside the box before the text (₱ for money); `hint` is a line of help under it. */
+export function Field({
+  label,
+  prefix,
+  hint,
+  ...props
+}: TextInputProps & { label: string; prefix?: string; hint?: string }) {
+  const input = (
+    <TextInput
+      placeholderTextColor={Colors.placeholder}
+      {...props}
+      style={[prefix ? styles.inputBare : styles.input, props.style]}
+      accessibilityLabel={label}
+    />
+  );
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        placeholderTextColor={Colors.placeholder}
-        {...props}
-        style={[styles.input, props.style]}
-        accessibilityLabel={label}
-      />
+      {prefix ? (
+        <View style={[styles.inputWrap, props.editable === false && styles.inputWrapOff]}>
+          <Text style={styles.prefix}>{prefix}</Text>
+          {input}
+        </View>
+      ) : (
+        input
+      )}
+      {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -107,13 +124,13 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.white,
     borderRadius: Radius.card,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.gold,
-    padding: 20,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    padding: 16,
     gap: 12,
     ...Shadow.card,
   },
-  heading: { fontSize: 22, fontWeight: '700', color: Colors.mocha },
+  heading: { fontSize: 20, fontWeight: '700', color: Colors.mocha },
   muted: { fontSize: 14, color: Colors.grey },
   field: { gap: 6 },
   label: { fontSize: 14, fontWeight: '600', color: Colors.espresso },
@@ -121,15 +138,30 @@ const styles = StyleSheet.create({
     minHeight: Layout.minTapTarget,
     borderWidth: 1,
     borderColor: Colors.gold,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: Colors.cream,
     paddingHorizontal: 12,
     fontSize: 16,
     color: Colors.espresso,
   },
+  inputWrap: {
+    minHeight: Layout.minTapTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    borderRadius: 12,
+    backgroundColor: Colors.cream,
+    paddingHorizontal: 12,
+  },
+  inputWrapOff: { opacity: 0.7 },
+  inputBare: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  prefix: { fontSize: 16, fontWeight: '600', color: Colors.grey },
+  fieldHint: { fontSize: 13, color: Colors.grey },
   button: {
     minHeight: Layout.minTapTarget,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
@@ -140,8 +172,8 @@ const styles = StyleSheet.create({
   buttonPressed: { opacity: 0.85 },
   buttonText: { color: Colors.white, fontSize: 16, fontWeight: '600' },
   buttonTextSecondary: { color: Colors.terracotta },
-  error: { color: Colors.terracotta, fontSize: 14 },
-  notice: { color: Colors.mocha, fontSize: 14, backgroundColor: Colors.cream, padding: 10, borderRadius: 8 },
+  error: { color: Colors.danger, fontSize: 14 },
+  notice: { color: Colors.mocha, fontSize: 14, backgroundColor: Colors.cream, padding: 10, borderRadius: 12 },
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
