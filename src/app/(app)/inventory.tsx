@@ -76,12 +76,12 @@ export default function InventoryScreen() {
           <Field label="Search" value={query} onChangeText={(t) => { setQuery(t); setPage(0); }} placeholder="Name or barcode" />
         </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <View style={styles.chips}>
         <Chip label="All" on={!category} onPress={() => { setCategory(null); setPage(0); }} />
         {catalog.categories.map((c) => (
           <Chip key={c.id} label={c.name} on={category === c.id} onPress={() => { setCategory(c.id); setPage(0); }} />
         ))}
-      </ScrollView>
+      </View>
       <ErrorText message={error} />
       <Notice message={message} />
 

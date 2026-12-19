@@ -5,11 +5,13 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 
 import { Pager, usePage } from '@/components/pager';
 import type { ScrollHandle } from '@/components/screen';
+import { Cell, Table, TableRow } from '@/components/table';
 import { ErrorText, Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money } from '@/lib/format';
+import { CONTENT_WIDTH, useWide } from '@/lib/layout';
 import { PAYMENT_LABEL, receiptLabel, type PaymentMethod } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
 
@@ -27,6 +29,15 @@ type Row = {
 type DateFilter = { mode: 'all' } | { mode: 'today' | 'yesterday' | 'pick'; day: number; today: number };
 
 const PAGE_SIZE = 20;
+
+// The computer layout shows receipts as a table with these columns.
+const COLUMNS = [
+  { label: 'Receipt', flex: 2 },
+  { label: 'Date and time', flex: 3 },
+  { label: 'Payment', flex: 2 },
+  { label: 'Cashier', flex: 3 },
+  { label: 'Total', flex: 3, align: 'right' },
+] as const;
 
 // The time in ms. Only read in tap handlers, never while drawing the screen.
 const clockMs = () => Date.now();
@@ -62,6 +73,7 @@ export default function ReceiptsScreen() {
   const router = useRouter();
   const { active } = useAuth();
   const catalog = useCatalog();
+  const wide = useWide();
   const scrollRef = useRef<ScrollHandle>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
@@ -139,49 +151,51 @@ export default function ReceiptsScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={styles.title}>
           Receipts
         </Text>
 
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={20} color={Colors.grey} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            keyboardType="number-pad"
-            placeholder="Receipt number"
-            placeholderTextColor={Colors.placeholder}
-            accessibilityLabel="Find by receipt number"
-            style={styles.searchInput}
-          />
-          {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} style={styles.clearBtn}>
-              <Ionicons name="close-circle" size={20} color={Colors.placeholder} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View style={styles.segments}>
-          {DATE_MODES.map(({ mode, label }) => {
-            const on = date.mode === mode;
-            return (
-              <Pressable
-                key={mode}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => chooseDate(mode)}
-                style={[styles.segment, on && styles.segmentOn]}>
-                <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>
-                  {label}
-                </Text>
+        <View style={wide ? styles.filterBar : styles.filterStack}>
+          <View style={[styles.searchBox, wide && styles.searchWide]}>
+            <Ionicons name="search-outline" size={20} color={Colors.grey} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              keyboardType="number-pad"
+              placeholder="Receipt number"
+              placeholderTextColor={Colors.placeholder}
+              accessibilityLabel="Find by receipt number"
+              style={styles.searchInput}
+            />
+            {query ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} style={styles.clearBtn}>
+                <Ionicons name="close-circle" size={20} color={Colors.placeholder} />
               </Pressable>
-            );
-          })}
+            ) : null}
+          </View>
+
+          <View style={[styles.segments, wide && styles.segmentsWide]}>
+            {DATE_MODES.map(({ mode, label }) => {
+              const on = date.mode === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => chooseDate(mode)}
+                  style={[styles.segment, wide ? styles.segmentWide : styles.segmentFill, on && styles.segmentOn]}>
+                  <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {date.mode !== 'all' ? (
-          <View style={styles.filterCard}>
+          <View style={[styles.filterCard, wide && styles.filterCardWide]}>
             {date.mode === 'pick' ? (
               <Stepper
                 label="Day"
@@ -224,7 +238,32 @@ export default function ReceiptsScreen() {
         {rows.length === 0 && !loading && !error ? (
           <Muted>{date.mode === 'all' && !digits ? 'No receipts yet.' : 'No receipts match these filters.'}</Muted>
         ) : null}
-        {rows.map((row) => (
+        {wide && rows.length > 0 ? (
+          <Table columns={COLUMNS}>
+            {rows.map((row) => (
+              <TableRow
+                key={row.id}
+                label={receiptLabel(row.receipt_no)}
+                onPress={() => router.navigate({ pathname: '/receipt', params: { id: row.id } })}>
+                <Cell flex={COLUMNS[0].flex} strong>
+                  {receiptLabel(row.receipt_no)}
+                </Cell>
+                <Cell flex={COLUMNS[1].flex}>{timeLabel(row.created_at)}</Cell>
+                <Cell flex={COLUMNS[2].flex}>{PAYMENT_LABEL[row.payment_method]}</Cell>
+                <Cell flex={COLUMNS[3].flex} muted>
+                  {catalog.memberName(row.cashier_id) ?? '—'}
+                </Cell>
+                <Cell flex={COLUMNS[4].flex} align="right">
+                  <View style={styles.totalCell}>
+                    {row.voided_at ? <Text style={styles.voided}>VOIDED</Text> : null}
+                    <Text style={[styles.total, row.voided_at ? styles.struck : null]}>{money(row.total, currency)}</Text>
+                  </View>
+                </Cell>
+              </TableRow>
+            ))}
+          </Table>
+        ) : null}
+        {!wide ? rows.map((row) => (
           <Pressable
             key={row.id}
             accessibilityRole="button"
@@ -240,7 +279,7 @@ export default function ReceiptsScreen() {
             {row.voided_at ? <Text style={styles.voided}>VOIDED</Text> : null}
             <Text style={[styles.total, row.voided_at ? styles.struck : null]}>{money(row.total, currency)}</Text>
           </Pressable>
-        ))}
+        )) : null}
         <Pager
           page={page}
           pageSize={PAGE_SIZE}
@@ -300,6 +339,15 @@ function Stepper({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
   content: { padding: 20, gap: 12, paddingBottom: 40 },
+  contentWide: { width: '100%', maxWidth: CONTENT_WIDTH.list, padding: 24 },
+  filterStack: { gap: 12 },
+  filterBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  searchWide: { flex: 1 },
+  segmentsWide: { flexShrink: 0 },
+  segmentFill: { flex: 1 },
+  segmentWide: { minHeight: 44, paddingHorizontal: 18 },
+  filterCardWide: { maxWidth: 520 },
+  totalCell: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   searchBox: {
     minHeight: Layout.minTapTarget,
@@ -316,7 +364,6 @@ const styles = StyleSheet.create({
   clearBtn: { padding: 4 },
   segments: { flexDirection: 'row', gap: 6 },
   segment: {
-    flex: 1,
     minHeight: 40,
     paddingHorizontal: 4,
     borderRadius: 999,

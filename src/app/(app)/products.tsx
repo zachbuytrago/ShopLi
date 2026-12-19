@@ -43,7 +43,8 @@ export default function ProductsScreen() {
   const [openId, setOpenId] = useState<string | null>(null); // the row whose full card is showing
   const { width } = useWindowDimensions();
   // On a wide web window the list becomes a grid of cards (the dashboard's product grid)
-  const columns = Platform.OS === 'web' && width >= 900 ? Math.max(2, Math.floor((width - 220 - 32) / 340)) : 1;
+  const wide = Platform.OS === 'web' && width >= 900;
+  const columns = wide ? Math.max(2, Math.floor((width - 220 - 32) / 340)) : 1;
 
   const canManage = active?.role !== 'cashier';
 
@@ -130,8 +131,9 @@ export default function ProductsScreen() {
           </Pressable>
         </View>
 
-        {/* Stock filter: one even row, All first. Nothing scrolls sideways. */}
-        <View style={styles.segments}>
+        {/* Stock filter: one even row, All first. Nothing scrolls sideways. On a computer it sits beside the category button. */}
+        <View style={wide ? styles.filterBar : styles.filterStack}>
+        <View style={[styles.segments, wide && styles.segmentsWide]}>
           {(['all', ...statuses] as Status[]).map((value) => {
             const count = value === 'all' ? catalog.products.length : value === 'low' ? lowCount : value === 'out' ? outCount : undefined;
             const on = status === value;
@@ -141,7 +143,7 @@ export default function ProductsScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 onPress={() => setStatus(value === 'all' || status !== value ? value : 'all')}
-                style={[styles.segment, styles.segmentTall, on && styles.segmentOn]}>
+                style={[styles.segment, wide ? styles.segmentWide : [styles.segmentFill, styles.segmentTall], on && styles.segmentOn]}>
                 <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={2}>
                   {value === 'all' ? 'All' : STATUS_LABEL[value]}
                 </Text>
@@ -160,8 +162,10 @@ export default function ProductsScreen() {
             selectedName={categoryId ? (catalog.categoryName(categoryId) ?? null) : null}
             onPress={() => setPickerOpen(true)}
             onClear={() => setCategoryId(null)}
+            style={wide ? styles.categoryWide : undefined}
           />
         ) : null}
+        </View>
         <CategorySheet
           visible={pickerOpen}
           onClose={() => setPickerOpen(false)}
@@ -337,7 +341,6 @@ const styles = StyleSheet.create({
   },
   segments: { flexDirection: 'row', gap: 6 },
   segment: {
-    flex: 1,
     minHeight: 40,
     paddingHorizontal: 4,
     borderRadius: 999,
@@ -348,6 +351,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentTall: { minHeight: 52, borderRadius: 14, paddingVertical: 4 },
+  filterStack: { gap: 12 },
+  filterBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  segmentsWide: { flexShrink: 0 },
+  // Only the phone segments share the row equally. RN web turns `flex: 0` into a zero width, so the computer ones size to their text instead.
+  segmentFill: { flex: 1 },
+  segmentWide: { flexDirection: 'row', gap: 6, minHeight: 44, paddingHorizontal: 18 },
+  categoryWide: { width: 320 },
   segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   segmentText: { fontSize: 13, lineHeight: 16, fontWeight: '600', color: Colors.mocha, textAlign: 'center' },
   segmentCount: { fontSize: 12, fontWeight: '600', color: Colors.grey },
