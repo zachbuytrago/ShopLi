@@ -57,7 +57,7 @@ export default function ProductsScreen() {
           value={query}
           onChangeText={setQuery}
           placeholder="Search name, barcode or category"
-          placeholderTextColor={Colors.grey}
+          placeholderTextColor={Colors.placeholder}
           autoCorrect={false}
           clearButtonMode="while-editing"
           accessibilityLabel="Search products"

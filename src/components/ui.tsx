@@ -42,7 +42,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        placeholderTextColor={Colors.grey}
+        placeholderTextColor={Colors.placeholder}
         {...props}
         style={[styles.input, props.style]}
         accessibilityLabel={label}

@@ -11,6 +11,7 @@ export const Colors = {
   white: '#ffffff', // cards, tables, forms
   amber: '#d9a441', // low stock / flagged badges
   grey: '#8a817c', // archived badges, secondary text
+  placeholder: '#c4b8ad', // hint text inside empty boxes (lighter than real text)
 } as const;
 
 export type ColorName = keyof typeof Colors;
