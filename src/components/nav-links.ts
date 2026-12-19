@@ -3,6 +3,7 @@ import type { Role } from '@/lib/auth';
 
 export type MoreLink = {
   href:
+    | '/scan'
     | '/receipts'
     | '/cash-count'
     | '/buy-list'
@@ -24,6 +25,7 @@ export type MoreLink = {
 
 /** The phone's More list; the `account` ones also appear in the web account menu. */
 export const MORE_LINKS: MoreLink[] = [
+  { href: '/scan', label: 'Check price or scan', icon: 'barcode-outline' },
   { href: '/receipts', label: 'Receipts', icon: 'receipt-outline' },
   { href: '/customers', label: 'Customers and utang', icon: 'people-outline', roles: ['owner', 'co_manager'] },
   { href: '/buy-list', label: 'What to buy', icon: 'cart-outline', roles: ['owner', 'co_manager'] },

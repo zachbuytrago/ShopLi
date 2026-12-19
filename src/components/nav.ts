@@ -15,9 +15,8 @@ export type NavItem = {
 
 const MANAGERS: Role[] = ['owner', 'co_manager'];
 
-/** Phone: bottom tab bar. */
+/** Phone: bottom tab bar. The price-check scanner (/scan) opens from Products and from More. */
 export const PHONE_TABS: NavItem[] = [
-  { href: '/scan', label: 'Scan', icon: 'barcode-outline' },
   { href: '/sell', label: 'Sell', icon: 'cart-outline' },
   { href: '/products', label: 'Products', icon: 'pricetags-outline' },
   { href: '/more', label: 'More', icon: 'menu-outline' },
@@ -46,7 +45,7 @@ export function visibleFor(items: NavItem[], role: Role): NavItem[] {
 const MORE_PAGES = ['/receipts', '/buy-list', '/cash-count', '/history', '/customers', '/customer', '/calculator', '/profile', '/region', '/about', '/terms', '/faq', '/feedback'];
 
 export function isActive(pathname: string, href: string): boolean {
-  if (href === '/products' && pathname === '/product-form') return true;
+  if (href === '/products' && (pathname === '/product-form' || pathname === '/scan')) return true;
   if (href === '/sell' && pathname === '/receipt') return true;
   if (href === '/more' && MORE_PAGES.includes(pathname)) return true;
   if (href === '/customers' && pathname === '/customer') return true;

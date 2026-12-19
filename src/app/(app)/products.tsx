@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
@@ -53,6 +54,7 @@ export default function ProductsScreen() {
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
       <View style={styles.toolbar}>
+        <View style={styles.searchRow}>
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -61,8 +63,16 @@ export default function ProductsScreen() {
           autoCorrect={false}
           clearButtonMode="while-editing"
           accessibilityLabel="Search products"
-          style={styles.search}
+          style={[styles.search, styles.searchFlex]}
         />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Scan a barcode to check a price"
+          onPress={() => router.navigate('/scan')}
+          style={styles.scanButton}>
+          <Ionicons name="barcode-outline" size={24} color={Colors.espresso} />
+        </Pressable>
+        </View>
         <View style={styles.chips}>
           {(canManage ? (['all', 'low', 'out', 'archived'] as const) : (['all', 'low', 'out'] as const)).map((value) => (
             <Pressable
@@ -142,11 +152,23 @@ const styles = StyleSheet.create({
     minHeight: Layout.minTapTarget,
     borderWidth: 1,
     borderColor: Colors.gold,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: Colors.white,
     paddingHorizontal: 12,
     fontSize: 16,
     color: Colors.espresso,
+  },
+  searchRow: { flexDirection: 'row', gap: 8 },
+  searchFlex: { flex: 1 },
+  scanButton: {
+    width: Layout.minTapTarget,
+    height: Layout.minTapTarget,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   chip: {
