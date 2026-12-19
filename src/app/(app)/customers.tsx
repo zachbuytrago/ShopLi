@@ -192,7 +192,7 @@ export default function CustomersScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.cream },
   page: { padding: 20, gap: 12, paddingBottom: 40, backgroundColor: Colors.cream },
-  pageWide: { width: '100%', maxWidth: CONTENT_WIDTH.list, padding: 24 },
+  pageWide: { width: '100%', maxWidth: CONTENT_WIDTH.list, padding: 24, alignSelf: 'center' },
   headWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   addWide: { maxWidth: 560 },
   filterStack: { gap: 12 },
