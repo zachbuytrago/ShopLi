@@ -46,6 +46,7 @@ export async function fetchSales(storeId: string, sinceIso: string): Promise<Sal
         'id, receipt_no, total, discount, payment_method, created_at, sale_items(product_id, product_name, quantity, unit_cost, line_total)',
       )
       .eq('store_id', storeId)
+      .is('voided_at', null) // voided sales do not count in totals, profit or best sellers
       .gte('created_at', sinceIso)
       .order('created_at', { ascending: false })
       .range(from, from + 499);

@@ -17,6 +17,7 @@ type Row = {
   payment_method: PaymentMethod;
   cashier_id: string | null;
   created_at: string;
+  voided_at: string | null;
 };
 
 const PAGE = 30;
@@ -41,7 +42,7 @@ export default function ReceiptsScreen() {
       const digits = query.replace(/\D/g, '');
       let request = supabase
         .from('sales')
-        .select('id, receipt_no, total, payment_method, cashier_id, created_at')
+        .select('id, receipt_no, total, payment_method, cashier_id, created_at, voided_at')
         .eq('store_id', storeId)
         .order('created_at', { ascending: false })
         .range(offset, offset + PAGE - 1);
@@ -92,7 +93,8 @@ export default function ReceiptsScreen() {
                 {catalog.memberName(row.cashier_id) ? ` · ${catalog.memberName(row.cashier_id)}` : ''}
               </Text>
             </View>
-            <Text style={styles.total}>{money(row.total, currency)}</Text>
+            {row.voided_at ? <Text style={styles.voided}>VOIDED</Text> : null}
+            <Text style={[styles.total, row.voided_at ? styles.struck : null]}>{money(row.total, currency)}</Text>
           </Pressable>
         ))}
         {more ? <Button title="Load more" variant="secondary" loading={loading} onPress={() => load(rows.length)} /> : null}
@@ -128,4 +130,15 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '700', color: Colors.espresso },
   meta: { fontSize: 13, color: Colors.grey },
   total: { fontSize: 16, fontWeight: '700', color: Colors.terracotta },
+  struck: { textDecorationLine: 'line-through', color: Colors.grey },
+  voided: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.white,
+    backgroundColor: Colors.grey,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
 });

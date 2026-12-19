@@ -23,8 +23,16 @@ type Sale = {
   change_due: number;
   created_at: string;
   customer_id: string | null;
+  voided_at: string | null;
 };
-type Item = { id: string; product_name: string; quantity: number; unit_price: number; line_total: number };
+type Item = {
+  id: string;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+};
 type StoreInfo = {
   name: string;
   tagline: string | null;
@@ -46,13 +54,15 @@ function whenText(iso: string, timeZone: string) {
 export default function ReceiptScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { active } = useAuth();
+  const { active, session } = useAuth();
   const catalog = useCatalog();
   const [sale, setSale] = useState<Sale | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [info, setInfo] = useState<StoreInfo | null>(null);
   const [customerName, setCustomerName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [voidStep, setVoidStep] = useState<'idle' | 'confirm' | 'busy'>('idle');
+  const [voidError, setVoidError] = useState<string | null>(null);
   const storeId = active?.store.id;
 
   useEffect(() => {
@@ -63,14 +73,14 @@ export default function ReceiptScreen() {
         supabase
           .from('sales')
           .select(
-            'id, receipt_no, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_due, created_at, customer_id',
+            'id, receipt_no, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_due, created_at, customer_id, voided_at',
           )
           .eq('id', id)
           .eq('store_id', storeId)
           .maybeSingle(),
         supabase
           .from('sale_items')
-          .select('id, product_name, quantity, unit_price, line_total')
+          .select('id, product_id, product_name, quantity, unit_price, line_total')
           .eq('sale_id', id)
           .order('product_name'),
         supabase.from('stores').select('name, tagline, address, phone, receipt_footer').eq('id', storeId).single(),
@@ -110,6 +120,26 @@ export default function ReceiptScreen() {
   }
 
   const label = receiptLabel(sale.receipt_no);
+  // Owner and co-managers can void any sale; a cashier only their own (the database also allows 15 minutes only).
+  const canVoid = !sale.voided_at && (active.role !== 'cashier' || sale.cashier_id === session?.user.id);
+
+  async function voidSale() {
+    if (!sale) return;
+    setVoidError(null);
+    setVoidStep('busy');
+    const { error: rpcError } = await supabase.rpc('void_sale', { p_sale_id: sale.id });
+    if (rpcError) {
+      setVoidStep('idle');
+      return setVoidError(rpcError.message || 'The sale could not be voided. Check your connection.');
+    }
+    // Show the stock back on the shelf right away; Realtime confirms it a moment later.
+    for (const item of items) {
+      const product = catalog.byId(item.product_id);
+      if (product) catalog.applyLocal({ ...product, stock: product.stock + item.quantity });
+    }
+    setSale({ ...sale, voided_at: new Date().toISOString() });
+    setVoidStep('idle');
+  }
   const cashier = catalog.memberName(sale.cashier_id);
   const when = whenText(sale.created_at, active.store.time_zone);
 
@@ -117,6 +147,7 @@ export default function ReceiptScreen() {
     const out: string[] = [info?.name ?? active!.store.name];
     if (info?.address) out.push(info.address);
     if (info?.phone) out.push(info.phone);
+    if (sale!.voided_at) out.push('*** VOIDED ***');
     out.push('', `${label}  ${when}`, cashier ? `Cashier: ${cashier}` : '', '');
     for (const item of items) out.push(`${item.quantity} x ${item.product_name}  ${money(item.line_total, currency)}`);
     out.push('', `Subtotal ${money(sale!.subtotal, currency)}`);
@@ -139,6 +170,9 @@ export default function ReceiptScreen() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.page}>
+      {sale.voided_at ? (
+        <Text style={styles.voidedBanner}>VOIDED: stock was put back{sale.payment_method === 'utang' ? ' and the tab was reduced' : ''}</Text>
+      ) : null}
       <Card style={styles.slip} nativeID="receipt-slip">
         <Text style={[styles.mono, styles.center, styles.bold]}>{info?.name ?? active.store.name}</Text>
         {info?.tagline ? <Text style={[styles.mono, styles.center]}>{info.tagline}</Text> : null}
@@ -173,6 +207,22 @@ export default function ReceiptScreen() {
       <Button title="New sale" onPress={() => router.navigate('/sell')} />
       <Button title="Share receipt" variant="secondary" onPress={() => Share.share({ message: asText() })} />
       {Platform.OS === 'web' ? <Button title="Print" variant="secondary" onPress={print} /> : null}
+      <ErrorText message={voidError} />
+      {canVoid && voidStep === 'idle' ? (
+        <Button title="Void this sale" variant="secondary" onPress={() => setVoidStep('confirm')} />
+      ) : null}
+      {canVoid && voidStep !== 'idle' ? (
+        <Card style={styles.voidCard}>
+          <Text style={styles.voidTitle}>Void {label}?</Text>
+          <Muted>
+            The {money(sale.total, currency)} sale is cancelled and its items go back into stock
+            {sale.payment_method === 'utang' ? ', and the amount comes off the customer’s tab' : ''}. Give back any money
+            you received. The receipt stays in the list, marked VOIDED.
+          </Muted>
+          <Button title="Yes, void this sale" onPress={voidSale} loading={voidStep === 'busy'} />
+          <Button title="Keep the sale" variant="secondary" onPress={() => setVoidStep('idle')} disabled={voidStep === 'busy'} />
+        </Card>
+      ) : null}
     </ScrollView>
   );
 }
@@ -196,4 +246,17 @@ const styles = StyleSheet.create({
   top: { marginTop: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   grow: { flex: 1 },
+  voidedBanner: {
+    alignSelf: 'center',
+    maxWidth: 420,
+    width: '100%',
+    textAlign: 'center',
+    fontWeight: '700',
+    color: Colors.white,
+    backgroundColor: Colors.terracotta,
+    padding: 10,
+    borderRadius: 8,
+  },
+  voidCard: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
+  voidTitle: { fontSize: 17, fontWeight: '700', color: Colors.espresso },
 });
