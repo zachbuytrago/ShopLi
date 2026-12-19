@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import QRCode from 'react-native-qrcode-svg';
 
-import { Badge, Button, Card, ErrorText, Heading, Muted } from '@/components/ui';
+import { Badge, Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
+import { useAppLock } from '@/lib/app-lock';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
 import { JOIN_PREFIX } from '@/lib/join-code';
 import { supabase } from '@/lib/supabase';
 
 /** Who you are, which store, and (for the Owner) the invite code and cashier-utang switch. */
 export function AccountPanel() {
-  const { active, displayName, refresh, signOut } = useAuth();
+  const { active, displayName, memberships, switchStore, refresh, signOut } = useAuth();
+  const appLock = useAppLock();
   const storeId = active?.store.id;
   const isOwner = active?.role === 'owner';
 
@@ -97,12 +99,143 @@ export function AccountPanel() {
         </Card>
       ) : null}
 
+      <StoresCard
+        memberships={memberships}
+        activeId={active.store.id}
+        onSwitch={switchStore}
+        onAdded={async (storeId) => {
+          await refresh();
+          switchStore(storeId);
+        }}
+      />
+
+      {appLock.available ? <AppLockCard /> : null}
+
       <Button title="Log out" variant="secondary" onPress={signOut} />
     </View>
   );
 }
 
+/** Switch between your stores, or join or start another one. */
+function StoresCard({
+  memberships,
+  activeId,
+  onSwitch,
+  onAdded,
+}: {
+  memberships: { role: string; store: { id: string; name: string } }[];
+  activeId: string;
+  onSwitch: (id: string) => void;
+  onAdded: (storeId: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function join() {
+    setError(null);
+    if (!/^[0-9]{6}$/.test(code.trim())) return setError('The code is 6 digits.');
+    setBusy(true);
+    const { data, error: rpcError } = await supabase.rpc('join_store', { p_code: code.trim() });
+    setBusy(false);
+    if (rpcError) return setError(rpcError.message);
+    if (!data) return setError('That code did not work. Ask the store owner for the current code.');
+    setCode('');
+    setOpen(false);
+    await onAdded(data);
+  }
+
+  async function create() {
+    setError(null);
+    if (!name.trim()) return setError('Enter the store name.');
+    setBusy(true);
+    const { data, error: rpcError } = await supabase.rpc('create_store', { p_name: name.trim() });
+    setBusy(false);
+    if (rpcError) return setError(rpcError.message);
+    setName('');
+    setOpen(false);
+    await onAdded(data);
+  }
+
+  return (
+    <Card>
+      <Heading>{memberships.length > 1 ? 'Your stores' : 'Another store?'}</Heading>
+      {memberships.length > 1
+        ? memberships.map((m) => (
+            <Pressable
+              key={m.store.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: m.store.id === activeId }}
+              onPress={() => onSwitch(m.store.id)}
+              style={[styles.storeRow, m.store.id === activeId && styles.storeRowOn]}>
+              <Text style={[styles.storeName, m.store.id === activeId && styles.storeNameOn]}>{m.store.name}</Text>
+              <Text style={[styles.storeRole, m.store.id === activeId && styles.storeNameOn]}>
+                {ROLE_LABEL[m.role as keyof typeof ROLE_LABEL]}
+              </Text>
+            </Pressable>
+          ))
+        : null}
+      {open ? (
+        <>
+          <Field label="Join with a 6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
+          <Button title="Join store" variant="secondary" onPress={join} loading={busy} />
+          <Field label="Or start a new store" value={name} onChangeText={setName} placeholder="Store name" />
+          <Button title="Create store" variant="secondary" onPress={create} disabled={busy} />
+          <ErrorText message={error} />
+        </>
+      ) : (
+        <Button title="Join or start another store" variant="secondary" onPress={() => setOpen(true)} />
+      )}
+    </Card>
+  );
+}
+
+/** A 4-digit PIN that locks ShopLi on this phone after 30 seconds away. */
+function AppLockCard() {
+  const lock = useAppLock();
+  const [pin, setPin] = useState('');
+  const [again, setAgain] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  async function turnOn() {
+    setError(null);
+    if (!/^[0-9]{4}$/.test(pin)) return setError('The PIN is 4 digits.');
+    if (pin !== again) return setError('The two PINs are different.');
+    await lock.setPin(pin);
+    setPin('');
+    setAgain('');
+  }
+
+  return (
+    <Card>
+      <Heading>App lock</Heading>
+      {lock.enabled ? (
+        <>
+          <Muted>ShopLi asks for your PIN when you come back to it after 30 seconds. It is kept on this phone only.</Muted>
+          <Button title="Lock now" variant="secondary" onPress={lock.lock} />
+          <Button title="Turn off the PIN" variant="secondary" onPress={lock.clearPin} />
+        </>
+      ) : (
+        <>
+          <Muted>Useful on a shared phone: nobody else can sell or change prices without the PIN.</Muted>
+          <Field label="New 4-digit PIN" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={4} />
+          <Field label="Type it again" value={again} onChangeText={setAgain} keyboardType="number-pad" secureTextEntry maxLength={4} />
+          <Button title="Turn on app lock" variant="secondary" onPress={turnOn} />
+          <ErrorText message={error} />
+        </>
+      )}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
+  storeRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, paddingHorizontal: 12, backgroundColor: Colors.cream },
+  storeRowOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  storeName: { fontSize: 16, fontWeight: '600', color: Colors.espresso, flexShrink: 1 },
+  storeNameOn: { color: Colors.white },
+  storeRole: { fontSize: 13, color: Colors.grey },
   column: { gap: 16, width: '100%', maxWidth: 520 },
   store: { fontSize: 18, fontWeight: '600', color: Colors.espresso },
   qr: { alignItems: 'center', gap: 8, paddingVertical: 8 },
