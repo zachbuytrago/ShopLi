@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { Button, ErrorText, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
-import { photoUrl, pickPhoto, removeProductPhoto, setProductPhoto } from '@/lib/photos';
+import { photoUrl, pickPhoto, removeProductPhoto, setProductPhoto, type PickedPhoto } from '@/lib/photos';
 
 /** Shows a product photo from the private bucket, or a placeholder icon. */
 export function ProductThumb({ path, size = 56 }: { path: string | null; size?: number }) {
@@ -95,7 +95,55 @@ export function ProductPhotoEditor({ storeId, productId, path, onChanged }: Prop
   );
 }
 
+/** A photo chosen before the product exists: one you took or picked, or one found online. */
+export type DraftPhoto = { kind: 'picked'; photo: PickedPhoto } | { kind: 'online'; url: string };
+
+/** Photo picker for a product that is not saved yet. The photo is uploaded when the product is saved. */
+export function DraftPhotoPicker({ value, onChange }: { value: DraftPhoto | null; onChange: (next: DraftPhoto | null) => void }) {
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(source: 'camera' | 'library') {
+    setError(null);
+    try {
+      const picked = await pickPhoto(source);
+      if (picked === 'denied') {
+        return setError(
+          source === 'camera'
+            ? 'Camera access is off. Turn it on for ShopLi in your phone’s Settings.'
+            : 'Photo access is off. Turn it on for ShopLi in your phone’s Settings.',
+        );
+      }
+      if (picked) onChange({ kind: 'picked', photo: picked });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open the camera or photos.');
+    }
+  }
+
+  const uri = value ? (value.kind === 'picked' ? value.photo.uri : value.url) : null;
+  return (
+    <View style={styles.editor}>
+      {uri ? (
+        <Image source={{ uri }} style={styles.preview} contentFit="cover" />
+      ) : (
+        <View style={[styles.placeholder, styles.preview]}>
+          <Ionicons name="image-outline" size={58} color={Colors.gold} />
+        </View>
+      )}
+      {value?.kind === 'online' ? <Muted>Photo from Open Food Facts. Take your own to replace it.</Muted> : null}
+      <View style={styles.buttons}>
+        {Platform.OS !== 'web' ? (
+          <Button title={uri ? 'Retake photo' : 'Take photo'} variant="secondary" onPress={() => choose('camera')} />
+        ) : null}
+        <Button title="Choose photo" variant="secondary" onPress={() => choose('library')} />
+        {uri ? <Button title="Remove photo" variant="secondary" onPress={() => onChange(null)} /> : null}
+      </View>
+      <ErrorText message={error} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  preview: { width: 140, height: 140, borderRadius: 12 },
   placeholder: {
     backgroundColor: Colors.cream,
     borderWidth: 1,

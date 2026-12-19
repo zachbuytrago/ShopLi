@@ -25,7 +25,7 @@ const OVERLAP_MS = 5 * 60 * 1000; // re-read the last 5 minutes on each sync, so
 type CatalogState = {
   /** Active (not archived) products, A to Z */
   products: ProductRow[];
-  /** Everything, including archived */
+  /** Everything, including archived (deleted products are left out everywhere) */
   all: ProductRow[];
   byId: (id: string) => ProductRow | undefined;
   byBarcode: (barcode: string) => ProductRow | undefined;
@@ -187,7 +187,8 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
   }, [storeId, sync, merge]);
 
   const value = useMemo<CatalogState>(() => {
-    const all = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+    // Deleted products stay in `rows` so old receipts can still look them up by id, but are hidden from every list.
+    const all = [...rows.values()].filter((p) => !p.is_deleted).sort((a, b) => a.name.localeCompare(b.name));
     const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
     const barcodes = new Map<string, ProductRow>();
     for (const product of all) {

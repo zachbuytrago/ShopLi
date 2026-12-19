@@ -1,17 +1,19 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
-import { ProductPhotoEditor } from '@/components/product-photo';
+import { DraftPhotoPicker, ProductPhotoEditor, type DraftPhoto } from '@/components/product-photo';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney, parseWholeNumber } from '@/lib/format';
 import { guessCategory } from '@/lib/auto-category';
-import { setProductPhotoFromUrl } from '@/lib/photos';
+import { lookupOpenFoodFacts } from '@/lib/openfoodfacts';
+import { setProductPhoto, setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
 
@@ -29,9 +31,17 @@ type FormState = {
   packCost: string;
 };
 
+// New products start with 999 in stock and a low-stock warning at 6 (change them per product if needed).
 const EMPTY: FormState = {
-  name: '', price: '', category: '', barcode: '', stock: '', cost: '', lowLevel: '', perPack: '', packCost: '',
+  name: '', price: '', category: '', barcode: '', stock: '999', cost: '', lowLevel: '6', perPack: '', packCost: '',
 };
+
+/** What the barcode lookup found: a product already in your catalog, an Open Food Facts match, or nothing. */
+type Lookup =
+  | { code: string; status: 'loading' }
+  | { code: string; status: 'found'; name: string; hasPhoto: boolean }
+  | { code: string; status: 'missing' }
+  | { code: string; status: 'duplicate'; product: ProductRow };
 
 function fromProduct(product: ProductRow, categoryName: string | null): FormState {
   return {
@@ -63,19 +73,28 @@ export default function ProductFormScreen() {
   const [saved, setSaved] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [categoryAuto, setCategoryAuto] = useState(true); // true until you type or pick a category yourself
-  const [photoUsed, setPhotoUsed] = useState(false); // the online photo belongs to the first product saved only
+  // A photo for a product that is not saved yet: taken, picked, or found online. Uploaded on save.
+  const [draftPhoto, setDraftPhoto] = useState<DraftPhoto | null>(() =>
+    params.photo ? { kind: 'online', url: params.photo } : null,
+  );
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const lookupCode = useRef(''); // the barcode we last looked up, so a slow answer for an old code is ignored
 
   // Fill the form once the product we are editing or copying is available.
   const sourceId = source?.id;
   useEffect(() => {
+    lookupCode.current = '';
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: a different product clears the old barcode notice
+    setLookup(null);
     if (source) {
       const filled = fromProduct(source, catalog.categoryName(source.category_id));
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: fill the form once the product is known
-      setForm(editing ? filled : { ...filled, barcode: '', stock: '' }); // a copy gets its own barcode and stock
+      setForm(editing ? filled : { ...filled, barcode: '', stock: EMPTY.stock }); // a copy gets its own barcode and stock
     } else {
       const name = params.name ?? '';
       const category = params.category || guessCategory(name, catalog.categories.map((c) => c.name)) || '';
       setForm({ ...EMPTY, barcode: params.barcode ?? '', name, category });
+      setDraftPhoto(params.photo ? { kind: 'online', url: params.photo } : null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceId, params.barcode, params.name]);
@@ -124,6 +143,42 @@ export default function ProductFormScreen() {
   function setCategory(value: string) {
     setCategoryAuto(false);
     set('category')(value);
+  }
+
+  /**
+   * After a scan (or typing a barcode): warn if the barcode is already in the catalog, otherwise look it up on
+   * Open Food Facts and fill in the name, photo and category. Never overwrites a name you already typed.
+   */
+  async function lookUpBarcode(raw: string) {
+    const code = raw.trim();
+    if (!code || code === lookupCode.current) return;
+    lookupCode.current = code;
+    for (const variant of barcodeVariants(code)) {
+      const match = catalog.byBarcode(variant);
+      if (match && match.id !== editing?.id) {
+        setLookup({ code, status: 'duplicate', product: match });
+        return;
+      }
+    }
+    if (source) {
+      setLookup(null); // editing or duplicating: the product already has its name and photo
+      return;
+    }
+    setLookup({ code, status: 'loading' });
+    const info = await lookupOpenFoodFacts(code);
+    if (lookupCode.current !== code) return; // a newer barcode was entered meanwhile
+    if (!info) {
+      setLookup({ code, status: 'missing' });
+      return;
+    }
+    setLookup({ code, status: 'found', name: info.name, hasPhoto: Boolean(info.imageUrl) });
+    setForm((prev) => {
+      const name = prev.name.trim() ? prev.name : info.name;
+      const guessed = suggestCategory ? guessCategory(name, catalog.categories.map((c) => c.name), info.categories) : null;
+      return { ...prev, name, category: guessed ?? prev.category };
+    });
+    const imageUrl = info.imageUrl;
+    if (imageUrl) setDraftPhoto((prev) => (prev?.kind === 'picked' ? prev : { kind: 'online', url: imageUrl }));
   }
 
   /** Finds the category by name (any capitalisation), or creates it. Returns its id, or null for none. */
@@ -239,21 +294,34 @@ export default function ProductFormScreen() {
       if (insertError) throw insertError;
       catalog.applyLocal(data);
 
-      // A photo found on Open Food Facts comes along with the product. If it fails, the product is still saved.
-      if (params.photo && !photoUsed) {
-        setPhotoUsed(true);
+      // Upload the photo you took or the one found online. If it fails, the product is still saved.
+      let photoFailed = false;
+      if (draftPhoto) {
         try {
-          const imagePath = await setProductPhotoFromUrl(storeId, data.id, params.photo);
+          const imagePath =
+            draftPhoto.kind === 'picked'
+              ? await setProductPhoto(storeId, data.id, draftPhoto.photo, null)
+              : await setProductPhotoFromUrl(storeId, data.id, draftPhoto.url);
           catalog.applyLocal({ ...data, image_path: imagePath });
         } catch {
-          setSaved('Saved, but the online photo could not be added. You can add one from the product.');
+          photoFailed = true;
         }
       }
 
       if (addNext) {
         // Keep the category so aisle-by-aisle cataloguing is quick.
         setForm({ ...EMPTY, category: form.category });
-        setSaved(`Saved “${name}”. Add the next one.`);
+        setDraftPhoto(null);
+        setLookup(null);
+        lookupCode.current = '';
+        setSaved(
+          photoFailed
+            ? `Saved “${name}”, but the photo could not be uploaded. Open the product to add it again.`
+            : `Saved “${name}”. Add the next one.`,
+        );
+      } else if (photoFailed) {
+        // Open the saved product so the photo can be tried again from there.
+        router.replace({ pathname: '/product-form', params: { id: data.id } });
       } else {
         router.navigate('/products');
       }
@@ -280,13 +348,50 @@ export default function ProductFormScreen() {
     router.navigate('/products');
   }
 
+  /**
+   * Delete: the product disappears from every list, including Archived. Old receipts and analytics keep its
+   * name. The row stays in the database because past sales point to it.
+   */
+  async function deleteProduct() {
+    if (!editing) return;
+    setBusy(true);
+    setError(null);
+    const { data, error: updateError } = await supabase
+      .from('products')
+      .update({ is_archived: true, is_deleted: true })
+      .eq('id', editing.id)
+      .select()
+      .single();
+    setBusy(false);
+    if (updateError) return setError(friendly(updateError));
+    catalog.applyLocal(data);
+    router.navigate('/products');
+  }
+
   const categoryHints = catalog.categories
     .filter((c) => form.category.trim() && c.name.toLowerCase().includes(form.category.trim().toLowerCase()))
     .filter((c) => c.name.toLowerCase() !== form.category.trim().toLowerCase())
     .slice(0, 6);
 
   return (
-    <Screen title={editing ? 'Edit product' : params.copyFrom ? 'Duplicate product' : 'Add product'}>
+    <Screen
+      title={editing ? 'Edit product' : params.copyFrom ? 'Duplicate product' : 'Add product'}
+      footer={
+        <>
+          <ErrorText message={error} />
+          {saved ? <Text style={styles.saved}>{saved}</Text> : null}
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Button title={editing ? 'Save changes' : 'Save'} onPress={() => save(false)} loading={busy} />
+            </View>
+            {!editing ? (
+              <View style={styles.grow}>
+                <Button title="Save & add next" variant="secondary" onPress={() => save(true)} disabled={busy} />
+              </View>
+            ) : null}
+          </View>
+        </>
+      }>
       <Card>
         <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
         <Field
@@ -311,13 +416,64 @@ export default function ProductFormScreen() {
             ))}
           </View>
         ) : null}
-        <Field label="Barcode" value={form.barcode} onChangeText={set('barcode')} keyboardType="number-pad" />
+        <Field
+          label="Barcode"
+          value={form.barcode}
+          onChangeText={set('barcode')}
+          onSubmitEditing={() => lookUpBarcode(form.barcode)}
+          onBlur={() => lookUpBarcode(form.barcode)}
+          keyboardType="number-pad"
+          returnKeyType="search"
+        />
+        {lookup && lookup.code === form.barcode.trim() ? (
+          <View style={[styles.notice, lookup.status === 'found' ? styles.noticeGood : lookup.status === 'loading' ? null : styles.noticeWarn]}>
+            {lookup.status === 'loading' ? (
+              <View style={styles.row}>
+                <ActivityIndicator color={Colors.mocha} />
+                <Text style={styles.noticeText}>Looking up this barcode online…</Text>
+              </View>
+            ) : lookup.status === 'found' ? (
+              <>
+                <Text style={styles.noticeTitle}>Found online: {lookup.name}</Text>
+                <Text style={styles.noticeText}>
+                  {lookup.hasPhoto ? 'Name and photo filled in from Open Food Facts.' : 'Name filled in from Open Food Facts (no photo online).'}{' '}
+                  Check them before saving.
+                </Text>
+                {form.name !== lookup.name ? (
+                  <Pressable onPress={() => setName(lookup.name)} style={styles.hint}>
+                    <Text style={styles.hintText}>Use this name instead</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : lookup.status === 'missing' ? (
+              <>
+                <Text style={styles.noticeTitle}>Not found online</Text>
+                <Text style={styles.noticeText}>
+                  Open Food Facts doesn’t know this barcode (or you’re offline). Type the name and take a photo yourself.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.noticeTitle}>Already in your catalog: {lookup.product.name}</Text>
+                <Text style={styles.noticeText}>
+                  {lookup.product.is_archived ? 'It is archived. ' : ''}Two active products can’t share a barcode.
+                </Text>
+                <Pressable
+                  onPress={() => router.replace({ pathname: '/product-form', params: { id: lookup.product.id } })}
+                  style={styles.hint}>
+                  <Text style={styles.hintText}>Open that product</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        ) : null}
         {scanning ? (
           <BarcodeScanner
             height={220}
             onScan={(code) => {
               set('barcode')(code);
               setScanning(false);
+              lookUpBarcode(code);
             }}
           />
         ) : null}
@@ -338,7 +494,7 @@ export default function ProductFormScreen() {
             onChanged={(path) => catalog.applyLocal({ ...editing, image_path: path })}
           />
         ) : (
-          <Muted>Save the product first, then open it again to add a photo.</Muted>
+          <DraftPhotoPicker value={draftPhoto} onChange={setDraftPhoto} />
         )}
       </Card>
 
@@ -382,13 +538,7 @@ export default function ProductFormScreen() {
         />
       </Card>
 
-      <ErrorText message={error} />
-      {saved ? <Text style={styles.saved}>{saved}</Text> : null}
-
-      <Button title={editing ? 'Save changes' : 'Save'} onPress={() => save(false)} loading={busy} />
-      {!editing ? (
-        <Button title="Save & add next" variant="secondary" onPress={() => save(true)} disabled={busy} />
-      ) : (
+      {editing ? (
         <>
           <Button
             title="Duplicate item"
@@ -405,8 +555,18 @@ export default function ProductFormScreen() {
           {!editing.is_archived ? (
             <Muted>Archived products leave the POS, search and scanner, but stay in receipts and analytics.</Muted>
           ) : null}
+          {confirmDelete ? (
+            <Card style={styles.danger}>
+              <Text style={styles.noticeTitle}>Delete “{editing.name}” for good?</Text>
+              <Muted>It disappears from products, Archived, Sell and the scanner. This cannot be undone in the app. Old receipts keep its name.</Muted>
+              <Button title="Yes, delete it" onPress={deleteProduct} loading={busy} />
+              <Button title="Keep it" variant="secondary" onPress={() => setConfirmDelete(false)} disabled={busy} />
+            </Card>
+          ) : (
+            <Button title="Delete product" variant="secondary" onPress={() => setConfirmDelete(true)} disabled={busy} />
+          )}
         </>
-      )}
+      ) : null}
       <Button title="Cancel" variant="secondary" onPress={() => router.navigate('/products')} disabled={busy} />
     </Screen>
   );
@@ -417,5 +577,13 @@ const styles = StyleSheet.create({
   hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
-  saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 10, borderRadius: 8 },
+  saved: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  grow: { flex: 1 },
+  notice: { gap: 6, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
+  noticeGood: { borderColor: '#4f7d4a', backgroundColor: '#eef5ec' },
+  noticeWarn: { borderColor: Colors.amber, backgroundColor: '#fbf1dc' },
+  noticeTitle: { color: Colors.espresso, fontWeight: '700', fontSize: 15 },
+  noticeText: { color: Colors.espresso, fontSize: 14 },
+  danger: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
 });
