@@ -20,10 +20,11 @@ import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney, parseQuantity, round3, unitSuffix } from '@/lib/format';
+import { money, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
+import { isNetworkError, newClientRef, useSalesSync } from '@/lib/sync-sales';
 
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
 type CheckoutResult = { sale_id: string };
@@ -37,6 +38,7 @@ export default function SellScreen() {
   const { active } = useAuth();
   const catalog = useCatalog();
   const cart = useCart();
+  const sync = useSalesSync();
 
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -210,24 +212,50 @@ export default function SellScreen() {
     setError(null);
     if (!confirming) return review();
     setBusy(true);
+    // The reference lets the database recognise this sale if it is ever sent twice (a lost reply, a retry).
+    const clientRef = newClientRef();
+    const items = lines.map((line) => ({ product_id: line.product.id, quantity: line.qty }));
     const { data, error: rpcError } = await supabase.rpc('checkout', {
       p_store_id: storeId!,
-      p_items: lines.map((line) => ({ product_id: line.product.id, quantity: line.qty })),
+      p_items: items,
       p_discount: discountValue ?? 0,
       p_payment_method: method,
       p_amount_tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
       p_customer_id: method === 'utang' ? (customerId ?? undefined) : undefined,
+      p_client_ref: clientRef,
     });
     setBusy(false);
     if (rpcError || !data) {
-      const message = rpcError?.message ?? '';
-      if (/fetch|network|Failed to/i.test(message)) {
-        return setError('No connection. Selling needs the internet for now. Try again when you are back online.');
+      if (isNetworkError(rpcError)) {
+        if (!sync.available) {
+          return setError('No connection. Selling on the website needs the internet. Try again when you are back online.');
+        }
+        // No signal: keep the sale on this phone and upload it automatically later.
+        await sync.enqueue({
+          clientRef,
+          storeId: storeId!,
+          createdAt: new Date().toISOString(),
+          items,
+          discount: discountValue ?? 0,
+          method,
+          tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
+          customerId: method === 'utang' ? customerId : null,
+          total: totals.total,
+          itemCount,
+        });
+        finishSale();
+        return flash('No signal. The sale is saved on this phone and will upload by itself.');
       }
-      return setError(message || 'The sale did not go through. Nothing was charged.');
+      return setError(rpcError?.message || 'The sale did not go through. Nothing was charged.');
     }
     const result = data as unknown as CheckoutResult;
-    // show the new stock right away; Realtime confirms it a moment later (do not touch modified_at)
+    finishSale();
+    router.navigate({ pathname: '/receipt', params: { id: result.sale_id } });
+  }
+
+  /** After a sale (sent or saved for later): show the new stock at once, and start a fresh cart. */
+  function finishSale() {
+    // Realtime confirms the stock a moment later (do not touch modified_at)
     for (const line of lines) catalog.applyLocal({ ...line.product, stock: round3(line.product.stock - line.qty) });
     cart.clear();
     setReviewedKey(null);
@@ -235,7 +263,6 @@ export default function SellScreen() {
     setTenderedText('');
     setCustomerId(null);
     setMethod('cash');
-    router.navigate({ pathname: '/receipt', params: { id: result.sale_id } });
   }
 
   const chosenCustomer = customers.find((c) => c.id === customerId);
@@ -281,6 +308,32 @@ export default function SellScreen() {
           </View>
         ) : null}
         <Notice message={toast} />
+
+        {sync.pending.length > 0 ? (
+          <Card style={styles.pendingCard}>
+            <Heading>Waiting to upload ({sync.pending.length})</Heading>
+            {sync.pending.map((sale) => (
+              <View key={sale.clientRef} style={styles.gap}>
+                <Text style={styles.matchName}>
+                  {money(sale.total, currency)} · {sale.itemCount} item{sale.itemCount === 1 ? '' : 's'} · {PAYMENT_LABEL[sale.method]} ·{' '}
+                  {timeAgo(sale.createdAt)}
+                </Text>
+                {sale.status === 'failed' ? (
+                  <>
+                    <Text style={styles.pendingError}>Could not be recorded: {sale.error}</Text>
+                    <Button title="Try again" variant="secondary" onPress={() => sync.retry(sale.clientRef)} />
+                    <Button title="Discard this sale" variant="secondary" onPress={() => sync.discard(sale.clientRef)} />
+                  </>
+                ) : (
+                  <Muted>Sends by itself when there is signal.</Muted>
+                )}
+              </View>
+            ))}
+            {sync.pending.some((sale) => sale.status === 'pending') ? (
+              <Button title="Upload now" variant="secondary" onPress={sync.flush} loading={sync.syncing} />
+            ) : null}
+          </Card>
+        ) : null}
 
         {quickGroups.length > 0 ? (
           <View style={styles.gap}>
@@ -627,6 +680,8 @@ const styles = StyleSheet.create({
   quickPrice: { fontSize: 14, fontWeight: '700', color: Colors.terracotta },
   quickTextOn: { color: Colors.white },
   quickGroup: { fontSize: 13, fontWeight: '700', color: Colors.grey, textTransform: 'uppercase', letterSpacing: 0.5 },
+  pendingCard: { borderWidth: 2, borderColor: Colors.amber, gap: 10 },
+  pendingError: { color: Colors.terracotta, fontSize: 14 },
   review: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
   title: {
     fontSize: 24,

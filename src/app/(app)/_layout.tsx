@@ -6,6 +6,7 @@ import { AppLockProvider } from '@/lib/app-lock';
 import { useAuth } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
 import { CatalogProvider } from '@/lib/catalog';
+import { SalesSyncProvider } from '@/lib/sync-sales';
 
 // Wide browser windows get the dashboard (sidebar). Phones, and narrow browser windows such as an
 // iPhone's "Add to Home Screen" web app, get the counter layout (bottom tabs).
@@ -19,7 +20,9 @@ export default function AppLayout() {
   return (
     <AppLockProvider>
       <CatalogProvider key={active.store.id} storeId={active.store.id}>
-        <CartProvider>{wide ? <WebShell /> : <PhoneShell />}</CartProvider>
+        <SalesSyncProvider>
+          <CartProvider>{wide ? <WebShell /> : <PhoneShell />}</CartProvider>
+        </SalesSyncProvider>
       </CatalogProvider>
       <LockScreen />
     </AppLockProvider>
