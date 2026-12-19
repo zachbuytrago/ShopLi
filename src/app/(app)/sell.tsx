@@ -28,6 +28,7 @@ type Customer = { id: string; name: string; phone: string | null; credit_balance
 type CheckoutResult = { sale_id: string };
 
 const METHODS: PaymentMethod[] = ['cash', 'ewallet', 'card', 'utang'];
+const NO_CATEGORY = 'No category';
 
 // The counter: scan or search to fill the cart, pick how they pay, charge. The database does the real checkout.
 export default function SellScreen() {
@@ -88,9 +89,21 @@ export default function SellScreen() {
   const tendered = parseMoney(tenderedText);
   const change = method === 'cash' && tendered !== null ? tendered - totals.total : null;
 
+  // The review step stays open only while the sale is exactly what was reviewed: any change to the cart,
+  // discount, payment or customer closes it, so you never confirm something you did not see.
+  const reviewKey = [
+    lines.map((line) => `${line.product.id}x${line.qty}@${line.price}`).join(','),
+    totals.total,
+    method,
+    tenderedText,
+    customerId ?? '',
+  ].join('|');
+  const [reviewedKey, setReviewedKey] = useState<string | null>(null);
+  const confirming = reviewedKey === reviewKey;
+
   // How often each product sold in the last 30 days (of the sales you can see), to put best sellers first
   const [sold, setSold] = useState<Map<string, number>>(new Map());
-  const [showAllQuick, setShowAllQuick] = useState(false);
+  const [quickCategory, setQuickCategory] = useState<string | null>(null); // null shows every group
   useEffect(() => {
     if (!storeId) return;
     let cancelled = false;
@@ -109,14 +122,24 @@ export default function SellScreen() {
     };
   }, [storeId]);
 
-  // Quick buttons: products with no barcode (softdrinks in glass bottles, eggs, ice, loose items), best sellers first
-  const quick = useMemo(
-    () =>
-      catalog.products
-        .filter((p) => !p.barcode)
-        .sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)),
-    [catalog.products, sold],
-  );
+  // Quick buttons: every product with no barcode (softdrinks in glass bottles, eggs, ice, loose items),
+  // grouped by category (A to Z, "No category" last), best sellers first inside each group.
+  const quickGroups = useMemo(() => {
+    const groups = new Map<string, typeof catalog.products>();
+    for (const product of catalog.products) {
+      if (product.barcode) continue;
+      const name = catalog.categoryName(product.category_id) ?? NO_CATEGORY;
+      groups.set(name, [...(groups.get(name) ?? []), product]);
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => (a === NO_CATEGORY ? 1 : b === NO_CATEGORY ? -1 : a.localeCompare(b)))
+      .map(([name, items]) => ({
+        name,
+        items: items.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)),
+      }));
+  }, [catalog, sold]);
+  const pickedGroup = quickGroups.some((g) => g.name === quickCategory) ? quickCategory : null;
+  const shownGroups = quickGroups.filter((g) => pickedGroup === null || g.name === pickedGroup);
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -170,7 +193,8 @@ export default function SellScreen() {
     signal(`No product with barcode ${code}`, false);
   }
 
-  async function charge() {
+  /** Checks the sale can go through, then shows the review step. Nothing is charged yet. */
+  function review() {
     setError(null);
     if (lines.length === 0) return setError('Add something to sell first.');
     if (discountValue === null) return setError('Enter the discount like 5 or 5.50.');
@@ -178,11 +202,17 @@ export default function SellScreen() {
       return setError('Enter the cash received. It must cover the total.');
     }
     if (method === 'utang' && !customerId) return setError('Choose who is buying on utang.');
+    setReviewedKey(reviewKey);
+  }
+
+  async function charge() {
+    setError(null);
+    if (!confirming) return review();
     setBusy(true);
     const { data, error: rpcError } = await supabase.rpc('checkout', {
       p_store_id: storeId!,
       p_items: lines.map((line) => ({ product_id: line.product.id, quantity: line.qty })),
-      p_discount: discountValue,
+      p_discount: discountValue ?? 0,
       p_payment_method: method,
       p_amount_tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
       p_customer_id: method === 'utang' ? (customerId ?? undefined) : undefined,
@@ -199,12 +229,16 @@ export default function SellScreen() {
     // show the new stock right away; Realtime confirms it a moment later (do not touch modified_at)
     for (const line of lines) catalog.applyLocal({ ...line.product, stock: line.product.stock - line.qty });
     cart.clear();
+    setReviewedKey(null);
     setDiscountText('');
     setTenderedText('');
     setCustomerId(null);
     setMethod('cash');
     router.navigate({ pathname: '/receipt', params: { id: result.sale_id } });
   }
+
+  const chosenCustomer = customers.find((c) => c.id === customerId);
+  const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
 
   const visibleCustomers = customers.filter((c) =>
     c.name.toLowerCase().includes(customerSearch.trim().toLowerCase()),
@@ -247,11 +281,28 @@ export default function SellScreen() {
         ) : null}
         <Notice message={toast} />
 
-        {quick.length > 0 ? (
+        {quickGroups.length > 0 ? (
           <View style={styles.gap}>
             <Text style={styles.quickTitle}>Quick add (items without a barcode)</Text>
-            <View style={styles.quickGrid}>
-              {(showAllQuick ? quick : quick.slice(0, 12)).map((product) => {
+            {quickGroups.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                {[null, ...quickGroups.map((g) => g.name)].map((name) => (
+                  <Pressable
+                    key={name ?? 'all'}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: pickedGroup === name }}
+                    onPress={() => setQuickCategory(name)}
+                    style={[styles.chip, pickedGroup === name && styles.chipOn]}>
+                    <Text style={[styles.chipText, pickedGroup === name && styles.chipTextOn]}>{name ?? 'All'}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+            {shownGroups.map((group) => (
+              <View key={group.name} style={styles.gap}>
+                {quickGroups.length > 1 ? <Text style={styles.quickGroup}>{group.name}</Text> : null}
+                <View style={styles.quickGrid}>
+              {group.items.map((product) => {
                 const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
                 const out = product.stock <= 0;
                 return (
@@ -277,12 +328,9 @@ export default function SellScreen() {
                   </Pressable>
                 );
               })}
-            </View>
-            {quick.length > 12 ? (
-              <Pressable accessibilityRole="button" onPress={() => setShowAllQuick((on) => !on)}>
-                <Text style={styles.quickMore}>{showAllQuick ? 'Show fewer' : `Show all ${quick.length}`}</Text>
-              </Pressable>
-            ) : null}
+                </View>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -444,8 +492,31 @@ export default function SellScreen() {
             </Card>
 
             <ErrorText message={error} />
-            <Button title={`Charge ${money(totals.total, currency)}`} onPress={charge} loading={busy} />
-            <Button title="Clear cart" variant="secondary" onPress={cart.clear} disabled={busy} />
+            {confirming ? (
+              <Card style={styles.review}>
+                <Heading>Check before charging</Heading>
+                <Row label={`${itemCount} item${itemCount === 1 ? '' : 's'}`} value={money(totals.subtotal, currency)} />
+                {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
+                <Row label="Total" value={money(totals.total, currency)} big />
+                <Row
+                  label="Payment"
+                  value={method === 'utang' ? `Utang: ${chosenCustomer?.name ?? ''}` : PAYMENT_LABEL[method]}
+                />
+                {method === 'cash' && tendered !== null && change !== null ? (
+                  <>
+                    <Row label="Cash received" value={money(tendered, currency)} />
+                    <Row label="Change" value={money(Math.round(change * 100) / 100, currency)} big />
+                  </>
+                ) : null}
+                <Button title={`Confirm and charge ${money(totals.total, currency)}`} onPress={charge} loading={busy} />
+                <Button title="Back to cart" variant="secondary" onPress={() => setReviewedKey(null)} disabled={busy} />
+              </Card>
+            ) : (
+              <>
+                <Button title={`Charge ${money(totals.total, currency)}`} onPress={review} />
+                <Button title="Clear cart" variant="secondary" onPress={cart.clear} />
+              </>
+            )}
           </>
         ) : (
           <ErrorText message={error} />
@@ -493,7 +564,8 @@ const styles = StyleSheet.create({
   quickName: { fontSize: 15, fontWeight: '600', color: Colors.espresso },
   quickPrice: { fontSize: 14, fontWeight: '700', color: Colors.terracotta },
   quickTextOn: { color: Colors.white },
-  quickMore: { color: Colors.terracotta, fontWeight: '600', fontSize: 15, paddingVertical: 6 },
+  quickGroup: { fontSize: 13, fontWeight: '700', color: Colors.grey, textTransform: 'uppercase', letterSpacing: 0.5 },
+  review: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
   title: {
     fontSize: 24,
     fontWeight: '700',
@@ -536,6 +608,7 @@ const styles = StyleSheet.create({
   rowText: { fontSize: 16, color: Colors.espresso },
   big: { fontSize: 20, fontWeight: '700', color: Colors.terracotta },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipRow: { flexDirection: 'row', gap: 8 },
   chip: {
     minHeight: Layout.minTapTarget,
     paddingHorizontal: 14,
