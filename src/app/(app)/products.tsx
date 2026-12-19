@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 
 import { CategoryButton, CategorySheet } from '@/components/category-picker';
-import { ChipRow } from '@/components/chip-row';
+import { Pager, usePage } from '@/components/pager';
 import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
 import { Muted } from '@/components/ui';
@@ -27,7 +27,8 @@ import type { ProductRow } from '@/lib/types';
 
 type Status = 'all' | 'low' | 'out' | 'archived';
 
-const STATUS_LABEL = { low: 'Low stock', out: 'Out of stock', archived: 'Archived' } as const;
+const STATUS_LABEL = { low: 'Low', out: 'Out', archived: 'Archived' } as const;
+const PAGE_SIZE = 20;
 
 export default function ProductsScreen() {
   const router = useRouter();
@@ -37,6 +38,8 @@ export default function ProductsScreen() {
   const [status, setStatus] = useState<Status>('all');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const listRef = useRef<FlatList<ProductRow>>(null);
+  const [page, setPage] = usePage(`${query}|${status}|${categoryId ?? ''}`);
   const [openId, setOpenId] = useState<string | null>(null); // the row whose full card is showing
   const { width } = useWindowDimensions();
   // On a wide web window the list becomes a grid of cards (the dashboard's product grid)
@@ -127,34 +130,33 @@ export default function ProductsScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.filterRow}>
-          {catalog.categories.length > 0 ? (
-            <CategoryButton
-              selectedName={categoryId ? (catalog.categoryName(categoryId) ?? null) : null}
-              onPress={() => setPickerOpen(true)}
-              onClear={() => setCategoryId(null)}
-              style={styles.categoryButton}
-            />
-          ) : null}
-          <View style={styles.statusChips}>
-            <ChipRow background={Colors.white}>
-              <Chip
-                label={`All ${catalog.products.length}`}
-                on={status === 'all'}
-                onPress={() => setStatus('all')}
-              />
-              {statuses.map((value) => (
-                <Chip
-                  key={value}
-                  label={STATUS_LABEL[value]}
-                  count={value === 'low' ? lowCount : value === 'out' ? outCount : undefined}
-                  on={status === value}
-                  onPress={() => setStatus(status === value ? 'all' : value)}
-                />
-              ))}
-            </ChipRow>
-          </View>
+        {/* Stock filter: one even row, All first. Nothing scrolls sideways. */}
+        <View style={styles.segments}>
+          {(['all', ...statuses] as Status[]).map((value) => {
+            const count = value === 'all' ? catalog.products.length : value === 'low' ? lowCount : value === 'out' ? outCount : undefined;
+            const on = status === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => setStatus(value === 'all' || status !== value ? value : 'all')}
+                style={[styles.segment, on && styles.segmentOn]}>
+                <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>
+                  {value === 'all' ? 'All' : STATUS_LABEL[value]}
+                  {count ? <Text style={[styles.segmentCount, value === 'low' && styles.countLow, value === 'out' && styles.countOut, on && styles.segmentTextOn]}>{` ${count}`}</Text> : null}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+        {catalog.categories.length > 0 ? (
+          <CategoryButton
+            selectedName={categoryId ? (catalog.categoryName(categoryId) ?? null) : null}
+            onPress={() => setPickerOpen(true)}
+            onClear={() => setCategoryId(null)}
+          />
+        ) : null}
         <CategorySheet
           visible={pickerOpen}
           onClose={() => setPickerOpen(false)}
@@ -166,10 +168,11 @@ export default function ProductsScreen() {
       </View>
 
       <FlatList
+        ref={listRef}
         key={columns}
         numColumns={columns}
         columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
-        data={visible}
+        data={visible.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)}
         extraData={openId}
         keyExtractor={(product) => product.id}
         contentContainerStyle={columns > 1 ? styles.gridList : styles.list}
@@ -203,6 +206,18 @@ export default function ProductsScreen() {
             </View>
           );
         }}
+        ListFooterComponent={
+          <Pager
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={visible.length}
+            onChange={(next) => {
+              setPage(next);
+              setOpenId(null);
+              listRef.current?.scrollToOffset({ offset: 0, animated: false });
+            }}
+          />
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Muted>
@@ -229,17 +244,6 @@ export default function ProductsScreen() {
         </Pressable>
       ) : null}
     </KeyboardAvoidingView>
-  );
-}
-
-function Chip({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-        {label}
-        {count !== undefined && count > 0 ? ` ${count}` : ''}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -326,21 +330,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chip: {
-    minHeight: 36,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
+  segments: { flexDirection: 'row', gap: 6 },
+  segment: {
+    flex: 1,
+    minHeight: 40,
+    paddingHorizontal: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Colors.gold,
     backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
-  chipText: { fontSize: 14, color: Colors.mocha },
-  chipTextOn: { color: Colors.white, fontWeight: '600' },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  categoryButton: { flexShrink: 1, maxWidth: '46%', minWidth: 140 },
-  statusChips: { flex: 1 },
+  segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
+  segmentCount: { fontWeight: '400', color: Colors.grey },
+  countLow: { color: Colors.amberText, fontWeight: '600' },
+  countOut: { color: Colors.danger, fontWeight: '600' },
+  segmentTextOn: { color: Colors.white },
   list: { paddingBottom: 104, borderTopWidth: 1, borderTopColor: Colors.cream },
   gridList: { padding: 16, paddingBottom: 104, gap: 12, backgroundColor: Colors.cream },
   gridRow: { marginHorizontal: -6 },

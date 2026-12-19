@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Screen } from '@/components/screen';
-import { Button, Card, ErrorText, Muted } from '@/components/ui';
+import { Pager, usePage } from '@/components/pager';
+import { Screen, type ScrollHandle } from '@/components/screen';
+import { Card, ErrorText, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
@@ -12,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 type PriceRow = { id: string; product_id: string; price_type: string; old_price: number; new_price: number; changed_by: string | null; created_at: string };
 type StockRow = { id: string; product_id: string; change_amount: number; reason: string; changed_by: string | null; created_at: string };
 
-const PAGE = 40;
+const PAGE = 20;
 const REASON: Record<string, string> = { sale: 'Sold', restock: 'Restocked', correction: 'Stock edited', void: 'Sale voided' };
 
 // Who changed which price or stock, and when. The database records every change; this just shows it.
@@ -22,49 +23,52 @@ export default function HistoryScreen() {
   const [tab, setTab] = useState<'price' | 'stock'>('price');
   const [prices, setPrices] = useState<PriceRow[]>([]);
   const [stock, setStock] = useState<StockRow[]>([]);
-  const [more, setMore] = useState(false);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const storeId = active?.store.id;
+  const [page, setPage] = usePage(tab);
+  const scrollRef = useRef<ScrollHandle>(null);
 
   const load = useCallback(
-    async (offset: number) => {
+    async () => {
+      const offset = page * PAGE;
       if (!storeId) return;
       setLoading(true);
       setError(null);
       if (tab === 'price') {
-        const { data, error: err } = await supabase
+        const { data, count, error: err } = await supabase
           .from('price_history')
-          .select('id, product_id, price_type, old_price, new_price, changed_by, created_at')
+          .select('id, product_id, price_type, old_price, new_price, changed_by, created_at', { count: 'exact' })
           .eq('store_id', storeId)
           .order('created_at', { ascending: false })
           .range(offset, offset + PAGE - 1);
         if (err) setError('Could not load the history. Check your connection.');
         else {
-          setPrices((prev) => (offset === 0 ? data : [...prev, ...data]));
-          setMore(data.length === PAGE);
+          setPrices(data);
+          setTotal(count ?? 0);
         }
       } else {
-        const { data, error: err } = await supabase
+        const { data, count, error: err } = await supabase
           .from('stock_history')
-          .select('id, product_id, change_amount, reason, changed_by, created_at')
+          .select('id, product_id, change_amount, reason, changed_by, created_at', { count: 'exact' })
           .eq('store_id', storeId)
           .order('created_at', { ascending: false })
           .range(offset, offset + PAGE - 1);
         if (err) setError('Could not load the history. Check your connection.');
         else {
-          setStock((prev) => (offset === 0 ? data : [...prev, ...data]));
-          setMore(data.length === PAGE);
+          setStock(data);
+          setTotal(count ?? 0);
         }
       }
       setLoading(false);
     },
-    [storeId, tab],
+    [storeId, tab, page],
   );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: load the list when the tab changes
-    load(0);
+    load();
   }, [load]);
 
   if (!active) return null;
@@ -82,7 +86,7 @@ export default function HistoryScreen() {
   const who = (id: string | null) => catalog.memberName(id) ?? 'Someone';
 
   return (
-    <Screen title="History">
+    <Screen title="History" scrollRef={scrollRef}>
       <View style={styles.tabs}>
         {(['price', 'stock'] as const).map((t) => (
           <Pressable
@@ -125,9 +129,15 @@ export default function HistoryScreen() {
             </View>
           ))}
       {!loading && !error && (tab === 'price' ? prices : stock).length === 0 ? <Muted>Nothing recorded yet.</Muted> : null}
-      {more ? (
-        <Button title="Load more" variant="secondary" loading={loading} onPress={() => load((tab === 'price' ? prices : stock).length)} />
-      ) : null}
+      <Pager
+        page={page}
+        pageSize={PAGE}
+        total={total}
+        onChange={(next) => {
+          setPage(next);
+          scrollRef.current?.scrollTo({ y: 0, animated: false });
+        }}
+      />
     </Screen>
   );
 }

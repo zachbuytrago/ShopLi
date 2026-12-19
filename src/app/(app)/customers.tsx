@@ -1,7 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Pager, usePage } from '@/components/pager';
+import type { ScrollHandle } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
@@ -10,6 +12,8 @@ import { supabase } from '@/lib/supabase';
 
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
 
+const PAGE_SIZE = 20;
+
 // Customers and what they owe (utang). Owners and co-managers manage them; the database enforces it.
 export default function CustomersScreen() {
   const router = useRouter();
@@ -17,6 +21,8 @@ export default function CustomersScreen() {
   const [rows, setRows] = useState<Customer[]>([]);
   const [query, setQuery] = useState('');
   const [owingOnly, setOwingOnly] = useState(false);
+  const [page, setPage] = usePage(`${query}|${owingOnly}`);
+  const scrollRef = useRef<ScrollHandle>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -83,7 +89,7 @@ export default function CustomersScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={styles.title}>
           Customers
         </Text>
@@ -116,7 +122,7 @@ export default function CustomersScreen() {
         {!adding ? <ErrorText message={error} /> : null}
 
         {visible.length === 0 ? <Muted>{rows.length === 0 ? 'No customers yet.' : 'No matches.'}</Muted> : null}
-        {visible.map((c) => (
+        {visible.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((c) => (
           <Pressable
             key={c.id}
             accessibilityRole="button"
@@ -131,6 +137,15 @@ export default function CustomersScreen() {
             </Text>
           </Pressable>
         ))}
+        <Pager
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={visible.length}
+          onChange={(next) => {
+            setPage(next);
+            scrollRef.current?.scrollTo({ y: 0, animated: false });
+          }}
+        />
       </ScrollView>
     </KeyboardAvoidingView>
   );

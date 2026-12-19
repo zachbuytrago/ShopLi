@@ -1,18 +1,33 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 
+/** What a ScrollView ref points at (for scrollTo). Taken from ScrollView's own `ref` prop so it always matches. */
+export type ScrollHandle = NonNullable<Extract<ComponentProps<typeof ScrollView>['ref'], RefObject<unknown>>['current']>;
+
 /**
  * A scrolling light-grey page with a title. A footer, if given, floats over the bottom of the page (above the keyboard)
  * with no background, like the + Add product button. The page scrolls far enough that nothing hides behind it.
  */
-export function Screen({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+export function Screen({
+  title,
+  children,
+  footer,
+  scrollRef,
+}: {
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  /** Lets the screen scroll the page itself, for example back to the top after turning a page. */
+  scrollRef?: RefObject<ScrollHandle | null>;
+}) {
   const [footerHeight, setFooterHeight] = useState(0);
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
       <ScrollView
+        ref={scrollRef}
         style={styles.page}
         contentContainerStyle={[styles.content, footer ? { paddingBottom: footerHeight + 24 } : null]}
         keyboardShouldPersistTaps="handled">
