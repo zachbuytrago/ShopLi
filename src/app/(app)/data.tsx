@@ -11,6 +11,7 @@ import { parseMoney, parseWholeNumber } from '@/lib/format';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
+import type { TablesUpdate } from '@/types/database';
 
 type FieldKey = 'name' | 'barcode' | 'price' | 'cost' | 'stock' | 'category' | 'low';
 const FIELDS: { key: FieldKey; label: string; required?: boolean; hints: string[] }[] = [
@@ -226,10 +227,10 @@ export default function DataScreen() {
             const { error: err } = await supabase.rpc('set_price', { p_product_id: product.id, p_expected: was, p_new: next, p_price_type: type, p_force: true });
             if (err) throw err;
           }
-          const patch: Record<string, unknown> = {};
+          const patch: TablesUpdate<'products'> = {};
           if (row.category) patch.category_id = await categoryFor(row.category);
-          if (row.low) patch.low_stock_level = parseWholeNumber(row.low);
-          if (row.stock && !addStock) patch.stock = parseWholeNumber(row.stock);
+          if (row.low) patch.low_stock_level = parseWholeNumber(row.low) ?? 0;
+          if (row.stock && !addStock) patch.stock = parseWholeNumber(row.stock) ?? 0;
           if (Object.keys(patch).length > 0) {
             const { error: err } = await supabase.from('products').update(patch).eq('id', product.id);
             if (err) throw err;
