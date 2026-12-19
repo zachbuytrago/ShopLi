@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   Vibration,
   View,
 } from 'react-native';
@@ -19,7 +20,7 @@ import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney } from '@/lib/format';
+import { money, parseMoney, parseQuantity, round3, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
@@ -174,8 +175,8 @@ export default function SellScreen() {
     if (product.stock <= 0) return show(`${product.name} is out of stock`, false);
     const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
     const result = cart.add(product.id, product.stock);
-    if (result === 'added') show(`✓ ${product.name} · ${inCart + 1} in cart`, true);
-    else show(`Only ${product.stock} of ${product.name} in stock`, false);
+    if (result === 'added') show(`✓ ${product.name} · ${round3(inCart + 1)}${unitSuffix(product.unit)} in cart`, true);
+    else show(`Only ${product.stock}${unitSuffix(product.unit)} of ${product.name} in stock`, false);
   }
 
   function onScan(raw: string) {
@@ -227,7 +228,7 @@ export default function SellScreen() {
     }
     const result = data as unknown as CheckoutResult;
     // show the new stock right away; Realtime confirms it a moment later (do not touch modified_at)
-    for (const line of lines) catalog.applyLocal({ ...line.product, stock: line.product.stock - line.qty });
+    for (const line of lines) catalog.applyLocal({ ...line.product, stock: round3(line.product.stock - line.qty) });
     cart.clear();
     setReviewedKey(null);
     setDiscountText('');
@@ -238,7 +239,7 @@ export default function SellScreen() {
   }
 
   const chosenCustomer = customers.find((c) => c.id === customerId);
-  const itemCount = lines.reduce((sum, line) => sum + line.qty, 0);
+  const itemCount = round3(lines.reduce((sum, line) => sum + line.qty, 0));
 
   const visibleCustomers = customers.filter((c) =>
     c.name.toLowerCase().includes(customerSearch.trim().toLowerCase()),
@@ -351,7 +352,9 @@ export default function SellScreen() {
             style={styles.match}>
             <Text style={styles.matchName}>{product.name}</Text>
             <Text style={styles.matchMeta}>
-              {money(product.selling_price, currency)} · {product.stock} left
+              {money(product.selling_price, currency)}
+              {product.unit === 'pc' ? '' : ` per ${product.unit}`} · {product.stock}
+              {unitSuffix(product.unit)} left
             </Text>
           </Pressable>
         ))}
@@ -364,27 +367,40 @@ export default function SellScreen() {
               <View style={styles.lineInfo}>
                 <Text style={styles.lineName}>{product.name}</Text>
                 <Text style={styles.matchMeta}>
-                  {money(price, currency)} each · {money(price * qty, currency)}
+                  {money(price, currency)} {product.unit === 'pc' ? 'each' : `per ${product.unit}`} ·{' '}
+                  {money(Math.round(price * qty * 100) / 100, currency)}
                 </Text>
               </View>
               <View style={styles.stepper}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`One less ${product.name}`}
-                  onPress={() => cart.setQty(product.id, qty - 1)}
-                  style={styles.stepBtn}>
-                  <Text style={styles.stepText}>−</Text>
-                </Pressable>
-                <Text style={styles.qty}>{qty}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`One more ${product.name}`}
-                  onPress={() => {
-                    if (cart.add(product.id, product.stock) === 'at-limit') flash(`Only ${product.stock} in stock.`);
-                  }}
-                  style={styles.stepBtn}>
-                  <Text style={styles.stepText}>+</Text>
-                </Pressable>
+                {product.unit === 'pc' ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`One less ${product.name}`}
+                      onPress={() => cart.setQty(product.id, qty - 1)}
+                      style={styles.stepBtn}>
+                      <Text style={styles.stepText}>−</Text>
+                    </Pressable>
+                    <Text style={styles.qty}>{qty}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`One more ${product.name}`}
+                      onPress={() => {
+                        if (cart.add(product.id, product.stock) === 'at-limit') flash(`Only ${product.stock} in stock.`);
+                      }}
+                      style={styles.stepBtn}>
+                      <Text style={styles.stepText}>+</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <WeightQty
+                    name={product.name}
+                    qty={qty}
+                    unit={product.unit}
+                    max={product.stock}
+                    onChange={(next) => cart.setQty(product.id, next)}
+                  />
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${product.name}`}
@@ -526,6 +542,52 @@ export default function SellScreen() {
   );
 }
 
+/** Amount box for products sold by weight or volume, such as 0.25 kg. Only a valid amount within stock reaches the cart. */
+function WeightQty({
+  name,
+  qty,
+  unit,
+  max,
+  onChange,
+}: {
+  name: string;
+  qty: number;
+  unit: string;
+  max: number;
+  onChange: (qty: number) => void;
+}) {
+  const [text, setText] = useState(String(qty));
+  const [seen, setSeen] = useState(qty);
+  if (qty !== seen) {
+    // the cart changed from elsewhere (for example a second scan added one more)
+    setSeen(qty);
+    setText(String(qty));
+  }
+  const parsed = parseQuantity(text, unit);
+  const tooMuch = parsed !== null && parsed > max;
+  return (
+    <View style={styles.weightBox}>
+      <TextInput
+        value={text}
+        onChangeText={(next) => {
+          setText(next);
+          const value = parseQuantity(next, unit);
+          if (value !== null && value > 0 && value <= max) {
+            setSeen(value);
+            onChange(value);
+          }
+        }}
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+        accessibilityLabel={`Amount of ${name} in ${unit}`}
+        style={[styles.weightInput, (tooMuch || parsed === null || parsed <= 0) && styles.weightBad]}
+      />
+      <Text style={styles.weightUnit}>{unit}</Text>
+      {tooMuch ? <Text style={styles.weightWarn}>Only {max} {unit} in stock</Text> : null}
+    </View>
+  );
+}
+
 function Row({ label, value, big }: { label: string; value: string; big?: boolean }) {
   return (
     <View style={styles.row}>
@@ -603,6 +665,23 @@ const styles = StyleSheet.create({
   },
   stepText: { fontSize: 22, color: Colors.mocha, fontWeight: '700' },
   removeText: { fontSize: 16, color: Colors.terracotta },
+  weightBox: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 190 },
+  weightInput: {
+    minWidth: 80,
+    minHeight: 40,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    borderRadius: 8,
+    backgroundColor: Colors.cream,
+    paddingHorizontal: 10,
+    fontSize: 17,
+    fontWeight: '700',
+    color: Colors.espresso,
+    textAlign: 'right',
+  },
+  weightBad: { borderColor: Colors.terracotta },
+  weightUnit: { fontSize: 15, fontWeight: '600', color: Colors.grey },
+  weightWarn: { fontSize: 12, color: Colors.terracotta, flexBasis: '100%' },
   qty: { minWidth: 28, textAlign: 'center', fontSize: 18, fontWeight: '700', color: Colors.espresso },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   rowText: { fontSize: 16, color: Colors.espresso },
