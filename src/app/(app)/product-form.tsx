@@ -393,7 +393,11 @@ export default function ProductFormScreen() {
       title={editing ? 'Edit product' : params.copyFrom ? 'Duplicate product' : 'Add product'}
       footer={
         <>
-          <ErrorText message={error} />
+          {error ? (
+            <View style={styles.floatNote}>
+              <ErrorText message={error} />
+            </View>
+          ) : null}
           {saved ? <Text style={styles.saved}>{saved}</Text> : null}
           <View style={styles.row}>
             <View style={styles.grow}>
@@ -618,8 +622,9 @@ const styles = StyleSheet.create({
   hintOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   hintTextOn: { color: Colors.white },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
-  saved: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8 },
+  saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 8, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: Colors.gold },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  floatNote: { backgroundColor: Colors.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: Colors.gold },
   grow: { flex: 1 },
   notice: { gap: 6, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   noticeGood: { borderColor: '#4f7d4a', backgroundColor: '#eef5ec' },
