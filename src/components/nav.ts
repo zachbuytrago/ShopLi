@@ -29,7 +29,7 @@ export const WEB_NAV: NavItem[] = [
   { href: '/products', label: 'Products', icon: 'pricetags-outline' },
   { href: '/customers', label: 'Customers', icon: 'people-outline', roles: MANAGERS },
   { href: '/data', label: 'Import / Export', icon: 'swap-vertical-outline', roles: MANAGERS },
-  { href: '/buy-list', label: 'What to buy', icon: 'cart-outline', roles: MANAGERS },
+  { href: '/buy-list', label: 'What to buy', icon: 'list-outline', roles: MANAGERS },
   { href: '/cash-count', label: 'Cash count', icon: 'cash-outline', roles: MANAGERS },
   { href: '/history', label: 'History', icon: 'time-outline', roles: MANAGERS },
   { href: '/receipts', label: 'Receipts', icon: 'receipt-outline', roles: ['owner'] },

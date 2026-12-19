@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
 import { CategoryIcon } from '@/components/category-icon';
+import { ChipRow } from '@/components/chip-row';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
@@ -679,7 +680,7 @@ export default function SellScreen() {
         {chipNames.length > 0 ? (
           <View style={styles.gap}>
             {chipNames.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              <ChipRow background={Colors.cream}>
                 {chipNames.map((name) => (
                   <Pressable
                     key={name}
@@ -692,7 +693,7 @@ export default function SellScreen() {
                     </Text>
                   </Pressable>
                 ))}
-              </ScrollView>
+              </ChipRow>
             ) : null}
             <Text style={styles.hint}>Tap to add. Hold a tile to check its price.</Text>
             <View style={styles.tiles} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
@@ -1151,10 +1152,9 @@ const styles = StyleSheet.create({
   rowText: { fontSize: 16, color: Colors.espresso },
   big: { fontSize: 20, fontWeight: '700', color: Colors.ink },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chipRow: { flexDirection: 'row', gap: 8 },
   chip: {
     minHeight: Layout.minTapTarget,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Colors.gold,

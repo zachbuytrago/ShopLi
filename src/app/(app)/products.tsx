@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { ChipRow } from '@/components/chip-row';
 import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
 import { Muted } from '@/components/ui';
@@ -96,7 +96,7 @@ export default function ProductsScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search name, barcode or category"
+              placeholder="Search name or barcode"
               placeholderTextColor={Colors.placeholder}
               autoCorrect={false}
               accessibilityLabel="Search products"
@@ -117,7 +117,7 @@ export default function ProductsScreen() {
           </Pressable>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        <ChipRow background={Colors.white}>
           <Chip
             label={`All ${catalog.products.length}`}
             on={status === 'all' && categoryId === null}
@@ -144,7 +144,7 @@ export default function ProductsScreen() {
               onPress={() => setCategoryId(categoryId === category.id ? null : category.id)}
             />
           ))}
-        </ScrollView>
+        </ChipRow>
       </View>
 
       <FlatList
@@ -308,11 +308,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 16 },
   chip: {
     minHeight: 36,
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Colors.gold,
@@ -322,8 +321,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, color: Colors.mocha },
   chipTextOn: { color: Colors.white, fontWeight: '600' },
   chipDivider: { width: 1, height: 20, backgroundColor: Colors.gold, marginHorizontal: 2 },
-  list: { paddingBottom: 96, borderTopWidth: 1, borderTopColor: Colors.cream },
-  gridList: { padding: 16, paddingBottom: 96, gap: 12, backgroundColor: Colors.cream },
+  list: { paddingBottom: 104, borderTopWidth: 1, borderTopColor: Colors.cream },
+  gridList: { padding: 16, paddingBottom: 104, gap: 12, backgroundColor: Colors.cream },
   gridRow: { marginHorizontal: -6 },
   row: {
     minHeight: 62,
