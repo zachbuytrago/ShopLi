@@ -21,6 +21,7 @@ import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
+import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
@@ -86,6 +87,36 @@ export default function SellScreen() {
   const currency = store?.currency ?? 'PHP';
   const tendered = parseMoney(tenderedText);
   const change = method === 'cash' && tendered !== null ? tendered - totals.total : null;
+
+  // How often each product sold in the last 30 days (of the sales you can see), to put best sellers first
+  const [sold, setSold] = useState<Map<string, number>>(new Map());
+  const [showAllQuick, setShowAllQuick] = useState(false);
+  useEffect(() => {
+    if (!storeId) return;
+    let cancelled = false;
+    fetchSales(storeId, new Date(Date.now() - 30 * 86_400_000).toISOString())
+      .then((sales) => {
+        if (cancelled) return;
+        const counts = new Map<string, number>();
+        for (const sale of sales) {
+          for (const item of sale.sale_items) counts.set(item.product_id, (counts.get(item.product_id) ?? 0) + item.quantity);
+        }
+        setSold(counts);
+      })
+      .catch(() => {}); // offline: buttons still show, in A to Z order
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId]);
+
+  // Quick buttons: products with no barcode (softdrinks in glass bottles, eggs, ice, loose items), best sellers first
+  const quick = useMemo(
+    () =>
+      catalog.products
+        .filter((p) => !p.barcode)
+        .sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)),
+    [catalog.products, sold],
+  );
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -215,6 +246,45 @@ export default function SellScreen() {
           </View>
         ) : null}
         <Notice message={toast} />
+
+        {quick.length > 0 ? (
+          <View style={styles.gap}>
+            <Text style={styles.quickTitle}>Quick add (items without a barcode)</Text>
+            <View style={styles.quickGrid}>
+              {(showAllQuick ? quick : quick.slice(0, 12)).map((product) => {
+                const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
+                const out = product.stock <= 0;
+                return (
+                  <Pressable
+                    key={product.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${product.name}${inCart ? `, ${inCart} in cart` : ''}`}
+                    disabled={out}
+                    onPress={() => addProduct(product.id)}
+                    style={({ pressed }) => [
+                      styles.quickBtn,
+                      inCart > 0 && styles.quickBtnOn,
+                      out && styles.quickBtnOut,
+                      pressed && styles.quickPressed,
+                    ]}>
+                    <Text style={[styles.quickName, inCart > 0 && styles.quickTextOn]} numberOfLines={2}>
+                      {product.name}
+                    </Text>
+                    <Text style={[styles.quickPrice, inCart > 0 && styles.quickTextOn]}>
+                      {out ? 'Out of stock' : money(product.selling_price, currency)}
+                      {inCart > 0 ? `  ×${inCart}` : ''}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {quick.length > 12 ? (
+              <Pressable accessibilityRole="button" onPress={() => setShowAllQuick((on) => !on)}>
+                <Text style={styles.quickMore}>{showAllQuick ? 'Show fewer' : `Show all ${quick.length}`}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         <Field
           label="Search products"
@@ -403,6 +473,27 @@ const styles = StyleSheet.create({
   hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
+  quickTitle: { fontSize: 15, fontWeight: '700', color: Colors.mocha },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickBtn: {
+    flexGrow: 1,
+    flexBasis: 140,
+    maxWidth: 220,
+    minHeight: 64,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+    justifyContent: 'space-between',
+  },
+  quickBtnOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  quickBtnOut: { opacity: 0.45 },
+  quickPressed: { opacity: 0.7 },
+  quickName: { fontSize: 15, fontWeight: '600', color: Colors.espresso },
+  quickPrice: { fontSize: 14, fontWeight: '700', color: Colors.terracotta },
+  quickTextOn: { color: Colors.white },
+  quickMore: { color: Colors.terracotta, fontWeight: '600', fontSize: 15, paddingVertical: 6 },
   title: {
     fontSize: 24,
     fontWeight: '700',
