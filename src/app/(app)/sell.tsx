@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
@@ -47,6 +48,7 @@ const clockMs = () => Date.now();
 
 /** Room at the bottom of the screen for the collapsed cart bar, so nothing hides behind it. */
 const CART_BAR_SPACE = 88;
+const SIDE_PANEL_WIDTH = 380;
 
 /** The next amounts a customer can hand over for this total, using ordinary bills (20, 50, 100, 200, 500, 1000). */
 function quickCash(total: number): number[] {
@@ -71,6 +73,9 @@ export default function SellScreen() {
   const [peekId, setPeekId] = useState<string | null>(null);
   const [gridWidth, setGridWidth] = useState(0);
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  // Wide browser windows get the dashboard layout: tiles on the left, the cart as a panel on the right.
+  const wide = Platform.OS === 'web' && windowWidth >= 900;
   const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hit, setHit] = useState<{ text: string; ok: boolean } | null>(null);
   const [flashOpacity] = useState(() => new Animated.Value(0));
@@ -342,10 +347,218 @@ export default function SellScreen() {
     c.name.toLowerCase().includes(customerSearch.trim().toLowerCase()),
   );
 
+  // The cart: a bottom sheet on a phone, a panel beside the tiles on a wide browser window.
+  const cartContent = (
+    <>
+            {!wide ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close the cart"
+              onPress={() => setSheetOpen(false)}
+              style={styles.grabber}>
+              <View style={styles.grabberBar} />
+            </Pressable>
+            ) : null}
+            <View style={styles.sheetHead}>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>
+                Cart <Text style={styles.sheetCount}>{itemCount} item{itemCount === 1 ? '' : 's'}</Text>
+              </Text>
+              {lines.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    cart.clear();
+                    setSheetOpen(false);
+                  }}
+                  style={styles.sheetClear}>
+                  <Text style={styles.sheetClearText}>Clear</Text>
+                </Pressable>
+              ) : null}
+              {!wide ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close the cart"
+                onPress={() => setSheetOpen(false)}
+                style={styles.sheetClose}>
+                <Ionicons name="chevron-down" size={24} color={Colors.espresso} />
+              </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+              {lines.length === 0 ? <Muted>The cart is empty. Tap a tile or scan to add items.</Muted> : null}
+          {lines.map(({ product, qty, price }) => (
+            <View key={product.id} style={styles.line}>
+              <View style={styles.lineInfo}>
+                <Text style={styles.lineName}>{product.name}</Text>
+                <Text style={styles.matchMeta}>
+                  {money(price, currency)} {product.unit === 'pc' ? 'each' : `per ${product.unit}`} ·{' '}
+                  {money(Math.round(price * qty * 100) / 100, currency)}
+                </Text>
+              </View>
+              <View style={styles.stepper}>
+                {product.unit === 'pc' ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`One less ${product.name}`}
+                      onPress={() => cart.setQty(product.id, qty - 1)}
+                      style={styles.stepBtn}>
+                      <Text style={styles.stepText}>−</Text>
+                    </Pressable>
+                    <Text style={styles.qty}>{qty}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`One more ${product.name}`}
+                      onPress={() => {
+                        if (cart.add(product.id, product.stock) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
+                      }}
+                      style={styles.stepBtn}>
+                      <Text style={styles.stepText}>+</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <WeightQty
+                    name={product.name}
+                    qty={qty}
+                    unit={product.unit}
+                    max={product.stock}
+                    onChange={(next) => cart.setQty(product.id, next)}
+                  />
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${product.name}`}
+                  onPress={() => cart.remove(product.id)}
+                  style={styles.stepBtn}>
+                  <Text style={styles.removeText}>✕</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+
+              {lines.length > 0 ? (
+                <>
+                  <Field
+                    label="Discount (optional)"
+                    value={discountText}
+                    onChangeText={setDiscountText}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                  />
+
+                  <Text style={styles.sheetLabel}>Payment</Text>
+                  <View style={styles.chips}>
+                    {METHODS.map((m) => {
+                      const blocked = m === 'utang' && !utangAllowed;
+                      return (
+                        <Pressable
+                          key={m}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: method === m, disabled: blocked }}
+                          disabled={blocked}
+                          onPress={() => setMethod(m)}
+                          style={[styles.chip, method === m && styles.chipOn, blocked && styles.chipOff]}>
+                          <Text style={[styles.chipText, method === m && styles.chipTextOn]}>{PAYMENT_LABEL[m]}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {!utangAllowed ? <Muted>Utang is turned off for cashiers. Ask the owner to allow it in More.</Muted> : null}
+
+              {method === 'cash' ? (
+                <>
+                  <Field
+                    label="Cash received"
+                    value={tenderedText}
+                    onChangeText={setTenderedText}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                  />
+                  <View style={styles.chips}>
+                    {[totals.total, ...quickCash(totals.total)].map((amount, i) => (
+                        <Pressable
+                          key={`${amount}-${i}`}
+                          accessibilityRole="button"
+                          onPress={() => setTenderedText(String(amount))}
+                          style={styles.chip}>
+                          <Text style={styles.chipText}>{i === 0 ? 'Exact' : money(amount, currency)}</Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                  {change !== null ? (
+                    <Row
+                      label={change >= 0 ? 'Change' : 'Short by'}
+                      value={money(Math.abs(Math.round(change * 100) / 100), currency)}
+                      big
+                    />
+                  ) : null}
+                </>
+              ) : null}
+
+              {method === 'utang' && utangAllowed ? (
+                <>
+                  <Field
+                    label="Who is buying on utang?"
+                    value={customerSearch}
+                    onChangeText={setCustomerSearch}
+                    placeholder="Search customers"
+                  />
+                  {customers.length === 0 ? <Muted>No customers yet. Add them in More, then Customers and utang.</Muted> : null}
+                  {visibleCustomers.slice(0, 6).map((c) => (
+                    <Pressable
+                      key={c.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: customerId === c.id }}
+                      onPress={() => setCustomerId(c.id)}
+                      style={[styles.match, customerId === c.id && styles.chipOn]}>
+                      <Text style={[styles.matchName, customerId === c.id && styles.chipTextOn]}>{c.name}</Text>
+                      <Text style={[styles.matchMeta, customerId === c.id && styles.chipTextOn]}>
+                        Owes {money(c.credit_balance, currency)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </>
+              ) : null}
+
+                  <View style={styles.totals}>
+                    <Row label="Subtotal" value={money(totals.subtotal, currency)} />
+                    {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
+                    {totals.tax > 0 ? <Row label={`Tax (${store.tax_rate}%)`} value={money(totals.tax, currency)} /> : null}
+                    <DashedLine />
+                    <Row label="Total" value={money(totals.total, currency)} big />
+                  </View>
+                </>
+              ) : null}
+            </ScrollView>
+
+            {lines.length > 0 ? (
+              <View style={styles.sheetFooter}>
+                <ErrorText message={error} />
+                <View style={styles.footerRow}>
+                  <View style={styles.footerTotal}>
+                    <Text style={styles.footerLabel}>Total</Text>
+                    <Text style={styles.footerAmount}>{money(totals.total, currency)}</Text>
+                    {method === 'cash' && change !== null ? (
+                      <Text style={[styles.footerChange, change < 0 && styles.footerShort]}>
+                        {change >= 0 ? 'Change' : 'Short by'} {money(Math.abs(Math.round(change * 100) / 100), currency)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.footerButton}>
+                    <Button title="Charge" onPress={charge} loading={busy} />
+                  </View>
+                </View>
+              </View>
+            ) : null}
+    </>
+  );
+
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding">
+    <KeyboardAvoidingView style={[styles.page, wide && styles.pageWide]} behavior="padding">
       <ScrollView
-        contentContainerStyle={[styles.content, lines.length > 0 && { paddingBottom: CART_BAR_SPACE + 40 }]}
+        style={styles.mainScroll}
+        contentContainerStyle={[styles.content, !wide && lines.length > 0 && { paddingBottom: CART_BAR_SPACE + 40 }]}
         keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={styles.title}>
           Sell
@@ -548,6 +761,10 @@ export default function SellScreen() {
 
       </ScrollView>
 
+      {wide ? (
+        <View style={styles.sidePanel}>{cartContent}</View>
+      ) : (
+        <>
       {lines.length > 0 ? (
         <View pointerEvents="box-none" style={styles.cartBarWrap}>
           <View style={styles.cartBar}>
@@ -572,209 +789,15 @@ export default function SellScreen() {
         <KeyboardAvoidingView style={styles.sheetRoot} behavior="padding">
           <Pressable style={styles.sheetBackdrop} onPress={() => setSheetOpen(false)} accessibilityLabel="Close the cart" />
           <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close the cart"
-              onPress={() => setSheetOpen(false)}
-              style={styles.grabber}>
-              <View style={styles.grabberBar} />
-            </Pressable>
-            <View style={styles.sheetHead}>
-              <Text accessibilityRole="header" style={styles.sheetTitle}>
-                Cart <Text style={styles.sheetCount}>{itemCount} item{itemCount === 1 ? '' : 's'}</Text>
-              </Text>
-              {lines.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    cart.clear();
-                    setSheetOpen(false);
-                  }}
-                  style={styles.sheetClear}>
-                  <Text style={styles.sheetClearText}>Clear</Text>
-                </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close the cart"
-                onPress={() => setSheetOpen(false)}
-                style={styles.sheetClose}>
-                <Ionicons name="chevron-down" size={24} color={Colors.espresso} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
-              {lines.length === 0 ? <Muted>The cart is empty. Tap a tile or scan to add items.</Muted> : null}
-          {lines.map(({ product, qty, price }) => (
-            <View key={product.id} style={styles.line}>
-              <View style={styles.lineInfo}>
-                <Text style={styles.lineName}>{product.name}</Text>
-                <Text style={styles.matchMeta}>
-                  {money(price, currency)} {product.unit === 'pc' ? 'each' : `per ${product.unit}`} ·{' '}
-                  {money(Math.round(price * qty * 100) / 100, currency)}
-                </Text>
-              </View>
-              <View style={styles.stepper}>
-                {product.unit === 'pc' ? (
-                  <>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`One less ${product.name}`}
-                      onPress={() => cart.setQty(product.id, qty - 1)}
-                      style={styles.stepBtn}>
-                      <Text style={styles.stepText}>−</Text>
-                    </Pressable>
-                    <Text style={styles.qty}>{qty}</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`One more ${product.name}`}
-                      onPress={() => {
-                        if (cart.add(product.id, product.stock) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
-                      }}
-                      style={styles.stepBtn}>
-                      <Text style={styles.stepText}>+</Text>
-                    </Pressable>
-                  </>
-                ) : (
-                  <WeightQty
-                    name={product.name}
-                    qty={qty}
-                    unit={product.unit}
-                    max={product.stock}
-                    onChange={(next) => cart.setQty(product.id, next)}
-                  />
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${product.name}`}
-                  onPress={() => cart.remove(product.id)}
-                  style={styles.stepBtn}>
-                  <Text style={styles.removeText}>✕</Text>
-                </Pressable>
-              </View>
-            </View>
-          ))}
-
-              {lines.length > 0 ? (
-                <>
-                  <Field
-                    label="Discount (optional)"
-                    value={discountText}
-                    onChangeText={setDiscountText}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                  />
-
-                  <Text style={styles.sheetLabel}>Payment</Text>
-                  <View style={styles.chips}>
-                    {METHODS.map((m) => {
-                      const blocked = m === 'utang' && !utangAllowed;
-                      return (
-                        <Pressable
-                          key={m}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: method === m, disabled: blocked }}
-                          disabled={blocked}
-                          onPress={() => setMethod(m)}
-                          style={[styles.chip, method === m && styles.chipOn, blocked && styles.chipOff]}>
-                          <Text style={[styles.chipText, method === m && styles.chipTextOn]}>{PAYMENT_LABEL[m]}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                  {!utangAllowed ? <Muted>Utang is turned off for cashiers. Ask the owner to allow it in More.</Muted> : null}
-
-              {method === 'cash' ? (
-                <>
-                  <Field
-                    label="Cash received"
-                    value={tenderedText}
-                    onChangeText={setTenderedText}
-                    keyboardType="decimal-pad"
-                    placeholder="0.00"
-                  />
-                  <View style={styles.chips}>
-                    {[totals.total, ...quickCash(totals.total)].map((amount, i) => (
-                        <Pressable
-                          key={`${amount}-${i}`}
-                          accessibilityRole="button"
-                          onPress={() => setTenderedText(String(amount))}
-                          style={styles.chip}>
-                          <Text style={styles.chipText}>{i === 0 ? 'Exact' : money(amount, currency)}</Text>
-                        </Pressable>
-                      ))}
-                  </View>
-                  {change !== null ? (
-                    <Row
-                      label={change >= 0 ? 'Change' : 'Short by'}
-                      value={money(Math.abs(Math.round(change * 100) / 100), currency)}
-                      big
-                    />
-                  ) : null}
-                </>
-              ) : null}
-
-              {method === 'utang' && utangAllowed ? (
-                <>
-                  <Field
-                    label="Who is buying on utang?"
-                    value={customerSearch}
-                    onChangeText={setCustomerSearch}
-                    placeholder="Search customers"
-                  />
-                  {customers.length === 0 ? <Muted>No customers yet. Add them in More, then Customers and utang.</Muted> : null}
-                  {visibleCustomers.slice(0, 6).map((c) => (
-                    <Pressable
-                      key={c.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: customerId === c.id }}
-                      onPress={() => setCustomerId(c.id)}
-                      style={[styles.match, customerId === c.id && styles.chipOn]}>
-                      <Text style={[styles.matchName, customerId === c.id && styles.chipTextOn]}>{c.name}</Text>
-                      <Text style={[styles.matchMeta, customerId === c.id && styles.chipTextOn]}>
-                        Owes {money(c.credit_balance, currency)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </>
-              ) : null}
-
-                  <View style={styles.totals}>
-                    <Row label="Subtotal" value={money(totals.subtotal, currency)} />
-                    {totals.discount > 0 ? <Row label="Discount" value={`− ${money(totals.discount, currency)}`} /> : null}
-                    {totals.tax > 0 ? <Row label={`Tax (${store.tax_rate}%)`} value={money(totals.tax, currency)} /> : null}
-                    <DashedLine />
-                    <Row label="Total" value={money(totals.total, currency)} big />
-                  </View>
-                </>
-              ) : null}
-            </ScrollView>
-
-            {lines.length > 0 ? (
-              <View style={styles.sheetFooter}>
-                <ErrorText message={error} />
-                <View style={styles.footerRow}>
-                  <View style={styles.footerTotal}>
-                    <Text style={styles.footerLabel}>Total</Text>
-                    <Text style={styles.footerAmount}>{money(totals.total, currency)}</Text>
-                    {method === 'cash' && change !== null ? (
-                      <Text style={[styles.footerChange, change < 0 && styles.footerShort]}>
-                        {change >= 0 ? 'Change' : 'Short by'} {money(Math.abs(Math.round(change * 100) / 100), currency)}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <View style={styles.footerButton}>
-                    <Button title="Charge" onPress={charge} loading={busy} />
-                  </View>
-                </View>
-              </View>
-            ) : null}
+            {cartContent}
           </View>
         </KeyboardAvoidingView>
       </Modal>
+        </>
+      )}
 
       {bar ? (
-        <View pointerEvents="box-none" style={[styles.barWrap, lines.length > 0 && { bottom: CART_BAR_SPACE }]}>
+        <View pointerEvents="box-none" style={[styles.barWrap, !wide && lines.length > 0 && { bottom: CART_BAR_SPACE }, wide && { right: SIDE_PANEL_WIDTH + 16 }]}>
           <View style={styles.bar} accessibilityLiveRegion="polite">
             <Text style={styles.barText} numberOfLines={2}>
               {bar.text}
@@ -905,6 +928,16 @@ function Row({ label, value, big }: { label: string; value: string; big?: boolea
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
+  pageWide: { flexDirection: 'row' },
+  mainScroll: { flex: 1 },
+  sidePanel: {
+    width: SIDE_PANEL_WIDTH,
+    backgroundColor: Colors.white,
+    borderLeftWidth: 1,
+    borderLeftColor: Colors.gold,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
   flash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12 },
   hit: { position: 'absolute', left: 8, right: 60, top: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   hitOk: { backgroundColor: '#2f7d4a' },
