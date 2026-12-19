@@ -2,14 +2,25 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
-import { Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
+import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { money, parseMoney } from '@/lib/format';
-import { dayKey, fetchSales } from '@/lib/stats';
+import { shareText } from '@/lib/share';
+import { dayKey, fetchSales, profitOf } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 
-type Today = { cashSales: number; cashCount: number; tabPayments: number; sales: number; total: number };
+type Today = {
+  cashSales: number;
+  cashCount: number;
+  tabPayments: number;
+  sales: number;
+  total: number;
+  profit: number;
+  byMethod: Record<string, number>;
+  top: { name: string; qty: number }[];
+  day: string;
+};
 
 const cents = (n: number) => Math.round(n * 100);
 
@@ -20,6 +31,7 @@ export default function CashCountScreen() {
   const [error, setError] = useState<string | null>(null);
   const [floatText, setFloatText] = useState('');
   const [countedText, setCountedText] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
   const storeId = active?.store.id;
   const zone = active?.store.time_zone ?? 'Asia/Manila';
 
@@ -42,7 +54,21 @@ export default function CashCountScreen() {
         const paid = (entries ?? []).filter((e) => dayKey(e.created_at, zone) === todayKey);
         if (cancelled) return;
         const cash = sales.filter((s) => s.payment_method === 'cash');
+        const byMethod: Record<string, number> = {};
+        const perItem = new Map<string, { name: string; qty: number }>();
+        for (const s of sales) {
+          byMethod[s.payment_method] = (byMethod[s.payment_method] ?? 0) + cents(s.total);
+          for (const item of s.sale_items) {
+            const row = perItem.get(item.product_id) ?? { name: item.product_name, qty: 0 };
+            row.qty = Math.round((row.qty + item.quantity) * 1000) / 1000;
+            perItem.set(item.product_id, row);
+          }
+        }
         setToday({
+          profit: sales.reduce((sum, s) => sum + cents(profitOf(s)), 0) / 100,
+          byMethod: Object.fromEntries(Object.entries(byMethod).map(([k, v]) => [k, v / 100])),
+          top: [...perItem.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
+          day: todayKey,
           cashSales: cash.reduce((sum, s) => sum + cents(s.total), 0) / 100,
           cashCount: cash.length,
           tabPayments: paid.reduce((sum, e) => sum - cents(e.amount), 0) / 100,
@@ -73,6 +99,31 @@ export default function CashCountScreen() {
   const counted = countedText.trim() === '' ? null : parseMoney(countedText);
   const expected = today && float !== null ? Math.round((float + today.cashSales + today.tabPayments) * 100) / 100 : null;
   const diff = expected !== null && counted !== null ? Math.round((counted - expected) * 100) / 100 : null;
+
+  async function shareSummary() {
+    if (!today) return;
+    const label: Record<string, string> = { cash: 'Cash', ewallet: 'E-wallet', card: 'Card', utang: 'Utang' };
+    const lines = [
+      `${active!.store.name}: summary for ${today.day}`,
+      '',
+      `Sales: ${money(today.total, currency)} (${today.sales} sale${today.sales === 1 ? '' : 's'})`,
+      ...(active!.role === 'owner' ? [`Est. profit: ${money(today.profit, currency)}`] : []),
+      ...Object.entries(today.byMethod).map(([m, v]) => `  ${label[m] ?? m}: ${money(v, currency)}`),
+      `Utang payments received: ${money(today.tabPayments, currency)}`,
+    ];
+    if (expected !== null) lines.push(`Drawer should have: ${money(expected, currency)}`);
+    if (counted !== null && diff !== null) {
+      lines.push(
+        `Drawer counted: ${money(counted, currency)} (${diff === 0 ? 'exact' : diff < 0 ? `short ${money(-diff, currency)}` : `over ${money(diff, currency)}`})`,
+      );
+    }
+    if (today.top.length > 0) {
+      lines.push('', 'Top sellers:');
+      today.top.forEach((t, i) => lines.push(`${i + 1}. ${t.name} × ${t.qty}`));
+    }
+    const result = await shareText(lines.join('\n'), 'Daily summary');
+    setNotice(result === 'copied' ? 'Summary copied. Paste it in Messenger.' : result === 'failed' ? 'Could not share the summary.' : null);
+  }
 
   return (
     <Screen title="Cash count">
@@ -125,6 +176,12 @@ export default function CashCountScreen() {
             </>
           ) : null}
         </Card>
+      ) : null}
+      {today ? (
+        <>
+          <Button title="Share today’s summary" variant="secondary" onPress={shareSummary} />
+          <Notice message={notice} />
+        </>
       ) : null}
     </Screen>
   );
