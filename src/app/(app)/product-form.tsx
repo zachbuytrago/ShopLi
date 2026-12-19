@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
@@ -10,7 +11,7 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
+import { currencySymbol, money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
 import { guessCategory } from '@/lib/auto-category';
 import { lookupOpenFoodFacts } from '@/lib/openfoodfacts';
 import { setProductPhoto, setProductPhotoFromUrl } from '@/lib/photos';
@@ -400,17 +401,39 @@ export default function ProductFormScreen() {
           ) : null}
           {saved ? <Text style={styles.saved}>{saved}</Text> : null}
           <View style={styles.row}>
-            <View style={styles.grow}>
-              <Button title={editing ? 'Save changes' : 'Save'} onPress={() => save(false)} loading={busy} />
-            </View>
             {!editing ? (
-              <View style={styles.grow}>
-                <Button title="Save & add next" variant="secondary" onPress={() => save(true)} disabled={busy} />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => save(true)}
+                disabled={busy}
+                style={[styles.pill, styles.pillSecondary, busy && styles.pillOff]}>
+                <Text style={styles.pillSecondaryText}>Save & add next</Text>
+              </Pressable>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => save(false)}
+              disabled={busy}
+              style={[styles.pill, styles.pillPrimary, busy && styles.pillOff]}>
+              {busy ? (
+                <ActivityIndicator color={Colors.white} />
+              ) : (
+                <Text style={styles.pillPrimaryText}>{editing ? 'Save changes' : 'Save'}</Text>
+              )}
+            </Pressable>
           </View>
         </>
       }>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cancel and go back to products"
+        onPress={() => router.navigate('/products')}
+        disabled={busy}
+        style={styles.back}>
+        <Ionicons name="chevron-back" size={22} color={Colors.terracotta} />
+        <Text style={styles.backText}>Cancel</Text>
+      </Pressable>
+
       <Card>
         <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
         <Field
@@ -418,13 +441,15 @@ export default function ProductFormScreen() {
           value={form.price}
           onChangeText={set('price')}
           keyboardType="decimal-pad"
+          prefix={currencySymbol(currency)}
           placeholder="28.00"
         />
         <Field
           label={suggestCategory && form.category ? 'Category (suggested, change it if wrong)' : 'Category'}
           value={form.category}
           onChangeText={setCategory}
-          placeholder="Canned goods (a new name creates the category)"
+          placeholder="Canned goods"
+          hint="Type a new name to create a category."
         />
         {categoryHints.length > 0 ? (
           <View style={styles.hints}>
@@ -550,6 +575,7 @@ export default function ProductFormScreen() {
           onChangeText={set('cost')}
           editable={perPiece === null}
           keyboardType="decimal-pad"
+          prefix={currencySymbol(currency)}
           placeholder="0.00"
         />
         {perPiece !== null ? (
@@ -563,21 +589,25 @@ export default function ProductFormScreen() {
           value={form.lowLevel}
           onChangeText={set('lowLevel')}
           keyboardType="number-pad"
-          placeholder="Warn me at or below this many"
+          placeholder="6"
+          hint="Warn me at or below this many."
         />
         <Field
           label="Pieces per pack (tingî)"
           value={form.perPack}
           onChangeText={set('perPack')}
           keyboardType="number-pad"
-          placeholder="For items bought by the box, sold one by one"
+          placeholder="12"
+          hint="For items bought by the box and sold one by one."
         />
         <Field
           label="Pack cost"
           value={form.packCost}
           onChangeText={set('packCost')}
           keyboardType="decimal-pad"
-          placeholder="Cost per piece is worked out for you"
+          prefix={currencySymbol(currency)}
+          placeholder="0.00"
+          hint="The cost per piece is worked out for you."
         />
       </Card>
 
@@ -617,15 +647,33 @@ export default function ProductFormScreen() {
 
 const styles = StyleSheet.create({
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
+  hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white },
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
   hintOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   hintTextOn: { color: Colors.white },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
   saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 8, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: Colors.gold },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, marginLeft: -6, marginBottom: -8 },
+  backText: { color: Colors.terracotta, fontSize: 16, fontWeight: '600' },
+  pill: {
+    minHeight: 52,
+    paddingHorizontal: 22,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#1c1917',
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  pillPrimary: { backgroundColor: Colors.terracotta },
+  pillSecondary: { backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.terracotta },
+  pillOff: { opacity: 0.6 },
+  pillPrimaryText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
+  pillSecondaryText: { color: Colors.terracotta, fontSize: 16, fontWeight: '700' },
   floatNote: { backgroundColor: Colors.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: Colors.gold },
-  grow: { flex: 1 },
   notice: { gap: 6, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   noticeGood: { borderColor: '#4f7d4a', backgroundColor: '#eef5ec' },
   noticeWarn: { borderColor: Colors.amber, backgroundColor: '#fbf1dc' },

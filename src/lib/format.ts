@@ -6,6 +6,15 @@ export function money(amount: number, currency = 'PHP'): string {
   }
 }
 
+/** "₱" for PHP, "$" for USD, and so on. */
+export function currencySymbol(currency = 'PHP'): string {
+  try {
+    return new Intl.NumberFormat('en-PH', { style: 'currency', currency }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
 /** Like money(), but a whole amount drops the cents: ₱17 for 17, ₱17.50 for 17.5. For tiles and compact rows. */
 export function moneyShort(amount: number, currency = 'PHP'): string {
   const digits = Math.round(amount * 100) % 100 === 0 ? 0 : 2;

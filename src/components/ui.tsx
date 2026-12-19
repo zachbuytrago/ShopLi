@@ -37,16 +37,33 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/** A labelled text box. `prefix` sits inside the box before the text (₱ for money); `hint` is a line of help under it. */
+export function Field({
+  label,
+  prefix,
+  hint,
+  ...props
+}: TextInputProps & { label: string; prefix?: string; hint?: string }) {
+  const input = (
+    <TextInput
+      placeholderTextColor={Colors.placeholder}
+      {...props}
+      style={[prefix ? styles.inputBare : styles.input, props.style]}
+      accessibilityLabel={label}
+    />
+  );
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        placeholderTextColor={Colors.placeholder}
-        {...props}
-        style={[styles.input, props.style]}
-        accessibilityLabel={label}
-      />
+      {prefix ? (
+        <View style={[styles.inputWrap, props.editable === false && styles.inputWrapOff]}>
+          <Text style={styles.prefix}>{prefix}</Text>
+          {input}
+        </View>
+      ) : (
+        input
+      )}
+      {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -127,6 +144,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.espresso,
   },
+  inputWrap: {
+    minHeight: Layout.minTapTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    borderRadius: 12,
+    backgroundColor: Colors.cream,
+    paddingHorizontal: 12,
+  },
+  inputWrapOff: { opacity: 0.7 },
+  inputBare: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  prefix: { fontSize: 16, fontWeight: '600', color: Colors.grey },
+  fieldHint: { fontSize: 13, color: Colors.grey },
   button: {
     minHeight: Layout.minTapTarget,
     borderRadius: 12,
