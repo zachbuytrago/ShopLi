@@ -8,7 +8,7 @@ export function previewTotals(
   discount: number,
   taxRatePercent: number,
 ): Totals {
-  const subtotal = lines.reduce((sum, line) => sum + cents(line.price) * line.qty, 0);
+  const subtotal = lines.reduce((sum, line) => sum + Math.round(cents(line.price) * line.qty), 0);
   const cappedDiscount = Math.min(Math.max(cents(discount), 0), subtotal);
   const tax = Math.round(((subtotal - cappedDiscount) * taxRatePercent) / 100); // half-up
   return {

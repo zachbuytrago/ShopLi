@@ -235,6 +235,7 @@ export type Database = {
           selling_price: number
           stock: number
           store_id: string
+          unit: string
           updated_at: string
           updated_by: string | null
         }
@@ -258,6 +259,7 @@ export type Database = {
           selling_price?: number
           stock?: number
           store_id: string
+          unit?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -280,6 +282,7 @@ export type Database = {
           selling_price?: number
           stock?: number
           store_id?: string
+          unit?: string
           updated_at?: string
           updated_by?: string | null
         }

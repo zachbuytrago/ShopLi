@@ -25,6 +25,22 @@ export function parseMoney(text: string): number | null {
   return Number(cleaned);
 }
 
+/**
+ * A stock or sale quantity. Products sold by the piece take whole numbers; products sold by weight or volume
+ * take up to 3 decimals (0.25). Empty means 0. Null means it is not a valid quantity.
+ */
+export function parseQuantity(text: string, unit = 'pc'): number | null {
+  const cleaned = text.trim().replace(',', '.');
+  if (cleaned === '') return 0;
+  return (unit === 'pc' ? /^\d+$/ : /^\d+(\.\d{1,3})?$/).test(cleaned) ? Number(cleaned) : null;
+}
+
+/** " kg" for products sold by weight, nothing for pieces. */
+export const unitSuffix = (unit: string): string => (unit === 'pc' ? '' : ` ${unit}`);
+
+/** Avoids 0.1 + 0.2 = 0.30000000000000004 in quantities. */
+export const round3 = (n: number): number => Math.round(n * 1000) / 1000;
+
 export function parseWholeNumber(text: string): number | null {
   const cleaned = text.trim();
   if (cleaned === '') return 0;

@@ -20,7 +20,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const add = useCallback(
     (productId: string, max: number, qty = 1): 'added' | 'at-limit' => {
       const existing = lines.find((line) => line.productId === productId);
-      const next = (existing?.qty ?? 0) + qty;
+      const next = Math.round(((existing?.qty ?? 0) + qty) * 1000) / 1000;
       if (next > max) return 'at-limit';
       setLines((prev) =>
         existing
