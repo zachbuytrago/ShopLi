@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 
-/** A scrolling cream page with a title. */
-export function Screen({ title, children }: { title: string; children: ReactNode }) {
+/** A scrolling cream page with a title. A footer, if given, stays pinned at the bottom (above the keyboard). */
+export function Screen({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <KeyboardAvoidingView style={styles.page} behavior="padding">
       <ScrollView
@@ -17,6 +17,7 @@ export function Screen({ title, children }: { title: string; children: ReactNode
         </Text>
         {children}
       </ScrollView>
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -35,6 +36,14 @@ export function ComingSoon({ title, text }: { title: string; text: string }) {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
   content: { padding: 20, gap: 16, alignItems: 'stretch' },
+  footer: {
+    backgroundColor: Colors.white,
+    borderTopWidth: 1,
+    borderTopColor: Colors.gold,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    gap: 8,
+  },
   title: {
     fontSize: 24,
     fontWeight: '700',
