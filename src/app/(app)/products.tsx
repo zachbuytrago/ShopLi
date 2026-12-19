@@ -19,7 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { stockState } from '@/lib/product';
 
-type Filter = 'all' | 'low' | 'out';
+type Filter = 'all' | 'low' | 'out' | 'archived';
 
 export default function ProductsScreen() {
   const router = useRouter();
@@ -35,8 +35,10 @@ export default function ProductsScreen() {
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return catalog.products.filter((product) => {
-      if (filter !== 'all' && stockState(product) !== filter) return false;
+    // Archived products are not in catalog.products (that list is only what you can sell), so they come from `all`.
+    const source = filter === 'archived' ? catalog.all.filter((p) => p.is_archived) : catalog.products;
+    return source.filter((product) => {
+      if ((filter === 'low' || filter === 'out') && stockState(product) !== filter) return false;
       if (!needle) return true;
       return (
         product.name.toLowerCase().includes(needle) ||
@@ -62,7 +64,7 @@ export default function ProductsScreen() {
           style={styles.search}
         />
         <View style={styles.chips}>
-          {(['all', 'low', 'out'] as const).map((value) => (
+          {(canManage ? (['all', 'low', 'out', 'archived'] as const) : (['all', 'low', 'out'] as const)).map((value) => (
             <Pressable
               key={value}
               accessibilityRole="button"
@@ -70,7 +72,7 @@ export default function ProductsScreen() {
               onPress={() => setFilter(value)}
               style={[styles.chip, filter === value && styles.chipOn]}>
               <Text style={[styles.chipText, filter === value && styles.chipTextOn]}>
-                {value === 'all' ? 'All' : value === 'low' ? 'Low stock' : 'Out of stock'}
+                {value === 'all' ? 'All' : value === 'low' ? 'Low stock' : value === 'out' ? 'Out of stock' : 'Archived'}
               </Text>
             </Pressable>
           ))}
@@ -108,7 +110,9 @@ export default function ProductsScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <Muted>
-              {catalog.products.length === 0
+              {filter === 'archived'
+                ? 'No archived products. Archived items leave the POS and scanner but stay in your receipts.'
+                : catalog.products.length === 0
                 ? canManage
                   ? 'No products yet. Tap “Add product” to start your catalog.'
                   : 'No products yet. Ask a manager to add some.'
