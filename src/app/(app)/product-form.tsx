@@ -9,7 +9,7 @@ import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
-import { parseMoney, parseWholeNumber } from '@/lib/format';
+import { money, parseMoney, parseWholeNumber } from '@/lib/format';
 import { setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -76,6 +76,20 @@ export default function ProductFormScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceId, params.barcode, params.name]);
 
+  // Cost per piece worked out live from the pack fields (the database does the same sum when you save)
+  const packPieces = form.perPack.trim() === '' ? null : parseWholeNumber(form.perPack);
+  const packPrice = form.packCost.trim() === '' ? null : parseMoney(form.packCost);
+  const perPiece =
+    packPieces !== null && packPieces >= 1 && packPrice !== null ? Math.round((packPrice / packPieces) * 100) / 100 : null;
+  const effectiveCost = perPiece ?? (form.cost.trim() === '' ? null : parseMoney(form.cost));
+  const sellingNow = parseMoney(form.price);
+  const currency = active?.store.currency ?? 'PHP';
+  const profitHint =
+    sellingNow !== null && effectiveCost !== null && effectiveCost > 0
+      ? `Profit per piece: ${money(sellingNow - effectiveCost, currency)}` +
+        (sellingNow > 0 ? ` (${Math.round(((sellingNow - effectiveCost) / sellingNow) * 100)}%)` : '')
+      : null;
+
   if (!active) return null;
   if (active.role === 'cashier') {
     return (
@@ -119,7 +133,7 @@ export default function ProductFormScreen() {
     setError(null);
     const name = form.name.trim();
     const price = parseMoney(form.price);
-    const cost = form.cost.trim() === '' ? 0 : parseMoney(form.cost);
+    const cost = perPiece !== null ? perPiece : form.cost.trim() === '' ? 0 : parseMoney(form.cost);
     const stock = parseWholeNumber(form.stock);
     const lowLevel = parseWholeNumber(form.lowLevel);
     const perPack = form.perPack.trim() === '' ? null : parseWholeNumber(form.perPack);
@@ -311,7 +325,20 @@ export default function ProductFormScreen() {
       <Card>
         <Muted>Optional. You can fill these in later.</Muted>
         <Field label="Stock (pieces)" value={form.stock} onChangeText={set('stock')} keyboardType="number-pad" placeholder="0" />
-        <Field label="Cost price" value={form.cost} onChangeText={set('cost')} keyboardType="decimal-pad" placeholder="0.00" />
+        <Field
+          label={perPiece !== null ? 'Cost price (worked out from the pack)' : 'Cost price'}
+          value={perPiece !== null ? perPiece.toFixed(2) : form.cost}
+          onChangeText={set('cost')}
+          editable={perPiece === null}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+        />
+        {perPiece !== null ? (
+          <Text style={styles.calc}>
+            {money(packPrice ?? 0, currency)} ÷ {packPieces} pieces = {money(perPiece, currency)} per piece
+          </Text>
+        ) : null}
+        {profitHint ? <Text style={styles.calc}>{profitHint}</Text> : null}
         <Field
           label="Low-stock level"
           value={form.lowLevel}
@@ -369,5 +396,6 @@ const styles = StyleSheet.create({
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
+  calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
   saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 10, borderRadius: 8 },
 });
