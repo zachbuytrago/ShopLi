@@ -18,7 +18,7 @@ export function CategoryIcon({ name, size = 40 }: { name: string | null | undefi
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Ionicons name={look.icon} size={Math.round(size * 0.56)} color={look.ink} />
+      <Ionicons name={look.icon} size={Math.round(size * 0.52)} color={look.ink} />
     </View>
   );
 }

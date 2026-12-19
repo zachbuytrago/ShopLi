@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 import { Pager, usePage } from '@/components/pager';
 import type { ScrollHandle } from '@/components/screen';
 import { ErrorText, Muted } from '@/components/ui';
-import { Colors, Layout } from '@/constants/theme';
+import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money } from '@/lib/format';
@@ -300,7 +300,7 @@ function Stepper({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
   content: { padding: 20, gap: 12, paddingBottom: 40 },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4, color: Colors.espresso },
+  title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   searchBox: {
     minHeight: Layout.minTapTarget,
     flexDirection: 'row',
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   segmentTextOn: { color: Colors.white },
   filterCard: { backgroundColor: Colors.white, borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, padding: 12, gap: 8 },

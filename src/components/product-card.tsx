@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1 },
   badge_ok: { borderColor: Colors.gold },
   badge_low: { borderColor: Colors.amber, backgroundColor: Colors.amber },
-  badge_out: { borderColor: Colors.danger, backgroundColor: Colors.danger },
+  badge_out: { borderColor: Colors.terracotta, backgroundColor: Colors.terracotta },
   badgeText: { fontSize: 12, fontWeight: '600', color: Colors.mocha },
   badgeTextOn: { color: Colors.white },
   flagButton: {

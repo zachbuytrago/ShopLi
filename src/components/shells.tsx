@@ -7,14 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isActive, PHONE_TABS, visibleFor, WEB_NAV } from '@/components/nav';
 import { MORE_LINKS } from '@/components/nav-links';
-import { Colors, Layout } from '@/constants/theme';
+import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { useSalesSync } from '@/lib/sync-sales';
 
 const logo = require('@/assets/images/logo.png');
 
-/** Phone layout: a slim store header with the Online/Offline light, the screen, and a bottom tab bar (Scan, Sell, Products, More). */
+/** Phone layout: a dark brown store header with the Online/Offline light, the screen, and a bottom tab bar (Scan, Sell, Products, More). */
 export function PhoneShell() {
   const { active } = useAuth();
   const pathname = usePathname();
@@ -31,7 +31,7 @@ export function PhoneShell() {
           {active?.store.name}
         </Text>
         <View style={styles.status} accessibilityRole="text" accessibilityLabel={online ? 'Online' : 'Offline'}>
-          <View style={[styles.dot, { backgroundColor: online ? Colors.online : Colors.placeholder }]} />
+          <View style={[styles.dot, { backgroundColor: online ? Colors.online : Colors.amber }]} />
           <Text style={styles.statusText}>
             {online ? 'Online' : 'Offline'}
             {waiting > 0 ? ` · ${waiting} to upload` : ''}
@@ -53,7 +53,7 @@ export function PhoneShell() {
               accessibilityState={{ selected: on }}
               onPress={() => router.navigate(tab.href)}
               style={styles.tab}>
-              <Ionicons name={tab.icon} size={24} color={on ? Colors.terracotta : Colors.grey} />
+              <Ionicons name={tab.icon} size={24} color={on ? Colors.highlight : Colors.barMuted} />
               <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{tab.label}</Text>
             </Pressable>
           );
@@ -63,7 +63,7 @@ export function PhoneShell() {
   );
 }
 
-/** Computer layout: light sidebar, header with the account menu, and the screen. */
+/** Computer layout: dark brown sidebar, header with the account menu, and the screen. */
 export function WebShell() {
   const { active, displayName, signOut } = useAuth();
   const pathname = usePathname();
@@ -86,7 +86,7 @@ export function WebShell() {
               accessibilityRole="link"
               onPress={() => router.navigate(item.href)}
               style={[styles.navItem, on && styles.navItemOn]}>
-              <Ionicons name={item.icon} size={20} color={on ? Colors.terracotta : Colors.grey} />
+              <Ionicons name={item.icon} size={20} color={on ? Colors.highlight : Colors.barMuted} />
               <Text style={[styles.navLabel, on && styles.navLabelOn]}>{item.label}</Text>
             </Pressable>
           );
@@ -153,31 +153,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.bar,
     paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
-  phoneStore: { flex: 1, color: Colors.espresso, fontSize: 16, fontWeight: '700' },
+  phoneStore: { flex: 1, color: Colors.barText, fontSize: 18, fontFamily: Fonts.headingMedium },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  statusText: { fontSize: 13, color: Colors.grey },
+  statusText: { fontSize: 13, color: Colors.barMuted },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.gold,
+    backgroundColor: Colors.bar,
     paddingTop: 6,
   },
   tab: { flex: 1, minHeight: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  tabLabel: { fontSize: 12, color: Colors.grey },
-  tabLabelOn: { color: Colors.terracotta, fontWeight: '700' },
+  tabLabel: { fontSize: 12, color: Colors.barMuted },
+  tabLabelOn: { color: Colors.highlight, fontWeight: '700' },
 
   webRoot: { flex: 1, flexDirection: 'row', backgroundColor: Colors.cream },
   sidebar: {
     width: Layout.webSidebarWidth,
-    backgroundColor: Colors.white,
-    borderRightWidth: 1,
-    borderRightColor: Colors.gold,
+    backgroundColor: Colors.bar,
     paddingVertical: 12,
     gap: 4,
   },
@@ -188,7 +184,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 20,
   },
-  brandText: { color: Colors.espresso, fontSize: 20, fontWeight: '700' },
+  brandText: { color: Colors.barText, fontSize: 24, fontFamily: Fonts.heading },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -198,9 +194,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 10,
   },
-  navItemOn: { backgroundColor: Colors.cream },
-  navLabel: { color: Colors.grey, fontSize: 15 },
-  navLabelOn: { color: Colors.terracotta, fontWeight: '700' },
+  navItemOn: { backgroundColor: 'rgba(242, 181, 68, 0.14)' },
+  navLabel: { color: Colors.barMuted, fontSize: 15 },
+  navLabelOn: { color: Colors.highlight, fontWeight: '700' },
   webHeader: {
     height: Layout.webHeaderHeight,
     flexDirection: 'row',

@@ -24,7 +24,7 @@ import { CategoryBar } from '@/components/category-picker';
 import { PaymentTiles } from '@/components/payment-tiles';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
-import { Colors, Layout } from '@/constants/theme';
+import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
@@ -610,7 +610,7 @@ export default function SellScreen() {
               accessibilityState={{ selected: scanning }}
               onPress={() => setScanning((on) => !on)}
               style={[styles.scanBtn, scanning && styles.scanBtnOn]}>
-              <Ionicons name={scanning ? 'close' : 'barcode-outline'} size={24} color={Colors.white} />
+              <Ionicons name="barcode-outline" size={24} color={scanning ? Colors.highlight : Colors.bar} />
             </Pressable>
           ) : null}
         </View>
@@ -620,7 +620,7 @@ export default function SellScreen() {
             <BarcodeScanner onScan={onScan} height={200} />
             <Animated.View
               pointerEvents="none"
-              style={[styles.flash, { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.danger : Colors.terracotta }]}
+              style={[styles.flash, { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.amber : '#3a9d5d' }]}
             />
             {hit ? (
               <View pointerEvents="none" style={[styles.hit, hit.ok ? styles.hitOk : styles.hitWarn]}>
@@ -972,8 +972,8 @@ const styles = StyleSheet.create({
   },
   flash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 12 },
   hit: { position: 'absolute', left: 8, right: 60, top: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  hitOk: { backgroundColor: Colors.accentDeep },
-  hitWarn: { backgroundColor: Colors.danger },
+  hitOk: { backgroundColor: '#2f7d4a' },
+  hitWarn: { backgroundColor: Colors.terracotta },
   hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
@@ -1002,7 +1002,7 @@ const styles = StyleSheet.create({
   cartBarNote: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cartBarNoteText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.terracotta },
   cartBarUndo: { fontSize: 13, fontWeight: '800', color: Colors.terracotta, textDecorationLine: 'underline' },
-  cartBarTotal: { fontSize: 24, fontWeight: '800', color: Colors.ink },
+  cartBarTotal: { fontSize: 28, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.ink },
   cartBarCharge: {
     minHeight: 48,
     paddingHorizontal: 26,
@@ -1016,7 +1016,7 @@ const styles = StyleSheet.create({
   grabber: { height: 28, alignItems: 'center', justifyContent: 'center' },
   grabberBar: { width: 40, height: 5, borderRadius: 3, backgroundColor: Colors.gold },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
-  sheetTitle: { flex: 1, fontSize: 22, fontWeight: '800', color: Colors.espresso },
+  sheetTitle: { flex: 1, fontSize: 26, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.mocha },
   sheetCount: { fontSize: 14, fontWeight: '400', color: Colors.grey },
   sheetClear: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.cream, justifyContent: 'center' },
   sheetClearText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
@@ -1032,13 +1032,13 @@ const styles = StyleSheet.create({
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   footerTotal: { flex: 1 },
   footerLabel: { fontSize: 13, color: Colors.grey },
-  footerAmount: { fontSize: 26, fontWeight: '800', color: Colors.ink },
+  footerAmount: { fontSize: 30, lineHeight: 34, fontFamily: Fonts.heading, color: Colors.ink },
   footerChange: { fontSize: 14, fontWeight: '600', color: Colors.online },
   footerShort: { color: Colors.danger },
   footerButton: { minWidth: 150 },
-  pendingCard: { borderWidth: 1, borderColor: Colors.gold, gap: 10 },
+  pendingCard: { borderWidth: 2, borderColor: Colors.amber, gap: 10 },
   pendingError: { color: Colors.danger, fontSize: 14 },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4, color: Colors.espresso },
+  title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   searchRow: { flexDirection: 'row', gap: 8 },
   searchBox: {
     flex: 1,
@@ -1059,12 +1059,12 @@ const styles = StyleSheet.create({
     height: Layout.minTapTarget,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.terracotta,
-    backgroundColor: Colors.terracotta,
+    borderColor: Colors.highlight,
+    backgroundColor: Colors.highlight,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scanBtnOn: { backgroundColor: Colors.accentDeep, borderColor: Colors.accentDeep },
+  scanBtnOn: { backgroundColor: Colors.bar, borderColor: Colors.bar },
   results: { backgroundColor: Colors.white, borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
   resultRow: {
     minHeight: 60,
@@ -1112,7 +1112,7 @@ const styles = StyleSheet.create({
   },
   tileText: { paddingHorizontal: 8, paddingVertical: 6, gap: 2, minHeight: 62 },
   tileName: { fontSize: 13, lineHeight: 17, fontWeight: '500', color: Colors.espresso },
-  tilePrice: { fontSize: 15, fontWeight: '800', color: Colors.ink },
+  tilePrice: { fontSize: 18, lineHeight: 22, fontFamily: Fonts.heading, color: Colors.ink },
   tileOutText: { fontSize: 13, fontWeight: '600', color: Colors.danger },
   barWrap: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' },
   bar: {
@@ -1134,7 +1134,7 @@ const styles = StyleSheet.create({
   peekCard: { width: '100%', maxWidth: 380, backgroundColor: Colors.white, borderRadius: 20, padding: 20, gap: 12 },
   peekHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   peekName: { fontSize: 18, fontWeight: '700', color: Colors.espresso },
-  peekPrice: { fontSize: 32, fontWeight: '800', color: Colors.ink },
+  peekPrice: { fontSize: 36, lineHeight: 40, fontFamily: Fonts.heading, color: Colors.ink },
   peekStock: { fontSize: 15, color: Colors.grey },
   peekStockLow: { color: Colors.amberText, fontWeight: '600' },
   match: {
@@ -1181,7 +1181,7 @@ const styles = StyleSheet.create({
     color: Colors.espresso,
     textAlign: 'right',
   },
-  weightBad: { borderColor: Colors.danger },
+  weightBad: { borderColor: Colors.terracotta },
   weightUnit: { fontSize: 15, fontWeight: '600', color: Colors.grey },
   weightWarn: { fontSize: 12, color: Colors.danger, flexBasis: '100%' },
   qty: { minWidth: 28, textAlign: 'center', fontSize: 18, fontWeight: '700', color: Colors.espresso },
@@ -1199,7 +1199,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
   },
-  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
 });

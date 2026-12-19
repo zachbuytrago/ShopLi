@@ -18,7 +18,7 @@ import { Pager, usePage } from '@/components/pager';
 import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
 import { Muted } from '@/components/ui';
-import { Colors, Layout } from '@/constants/theme';
+import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { moneyShort, unitSuffix } from '@/lib/format';
@@ -126,7 +126,7 @@ export default function ProductsScreen() {
             accessibilityLabel="Scan a barcode to check a price"
             onPress={() => router.navigate('/scan')}
             style={styles.scanButton}>
-            <Ionicons name="barcode-outline" size={24} color={Colors.white} />
+            <Ionicons name="barcode-outline" size={24} color={Colors.bar} />
           </Pressable>
         </View>
 
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.white },
   toolbar: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 12, backgroundColor: Colors.white },
   titleBlock: { gap: 2 },
-  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4, color: Colors.espresso },
+  title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   subtitle: { fontSize: 13, color: Colors.grey },
   subLow: { color: Colors.amberText, fontWeight: '600' },
   subOut: { color: Colors.danger, fontWeight: '600' },
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     width: Layout.minTapTarget,
     height: Layout.minTapTarget,
     borderRadius: 12,
-    backgroundColor: Colors.terracotta,
+    backgroundColor: Colors.highlight,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   segmentCount: { fontWeight: '400', color: Colors.grey },
   countLow: { color: Colors.amberText, fontWeight: '600' },

@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '600', color: Colors.espresso },
   roles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: Layout.minTapTarget - 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, justifyContent: 'center', backgroundColor: Colors.white },
-  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
   remove: { color: Colors.danger },

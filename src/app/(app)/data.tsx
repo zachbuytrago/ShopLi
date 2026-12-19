@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
   fieldName: { fontSize: 14, color: Colors.espresso, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, justifyContent: 'center', backgroundColor: Colors.white, maxWidth: 220 },
-  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 13, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
   bad: { fontSize: 13, color: Colors.danger },

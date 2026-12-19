@@ -259,5 +259,5 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.gold,
   },
   amount: { fontSize: 15, fontWeight: '700', color: Colors.ink },
-  paid: { color: Colors.terracotta },
+  paid: { color: '#2f7d4a' },
 });

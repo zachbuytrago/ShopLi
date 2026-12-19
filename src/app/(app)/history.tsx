@@ -145,7 +145,7 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', gap: 8 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white },
-  tabOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  tabOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   tabText: { fontWeight: '600', color: Colors.mocha },
   tabTextOn: { color: Colors.white },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, padding: 12 },

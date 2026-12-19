@@ -2,7 +2,7 @@ import { useState, type ComponentProps, type ReactNode, type RefObject } from 'r
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, Muted } from '@/components/ui';
-import { Colors } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 
 /** What a ScrollView ref points at (for scrollTo). Taken from ScrollView's own `ref` prop so it always matches. */
 export type ScrollHandle = NonNullable<Extract<ComponentProps<typeof ScrollView>['ref'], RefObject<unknown>>['current']>;
@@ -71,9 +71,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: Colors.espresso,
+    fontSize: 32,
+    lineHeight: 38,
+    fontFamily: Fonts.heading,
+    color: Colors.mocha,
   },
 });

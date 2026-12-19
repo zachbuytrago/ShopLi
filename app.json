@@ -7,14 +7,14 @@
     "icon": "./assets/images/icon.png",
     "scheme": "shopli",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#f5f5f4",
+    "backgroundColor": "#fbf3e4",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.shopli.app",
       "adaptiveIcon": {
-        "backgroundColor": "#f5f5f4",
+        "backgroundColor": "#fbf3e4",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -32,8 +32,8 @@
       "output": "single",
       "name": "ShopLi",
       "shortName": "ShopLi",
-      "themeColor": "#ffffff",
-      "backgroundColor": "#f5f5f4",
+      "themeColor": "#3b2418",
+      "backgroundColor": "#fbf3e4",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -41,7 +41,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#f5f5f4",
+          "backgroundColor": "#fbf3e4",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 160
         }

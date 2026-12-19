@@ -253,10 +253,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '700',
     color: Colors.white,
-    backgroundColor: Colors.danger,
+    backgroundColor: Colors.terracotta,
     padding: 10,
     borderRadius: 8,
   },
-  voidCard: { borderWidth: 2, borderColor: Colors.danger, gap: 10 },
+  voidCard: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
   voidTitle: { fontSize: 17, fontWeight: '700', color: Colors.espresso },
 });

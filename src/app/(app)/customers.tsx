@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } f
 import { Pager, usePage } from '@/components/pager';
 import type { ScrollHandle } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
-import { Colors, Layout } from '@/constants/theme';
+import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { money } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -154,15 +154,7 @@ export default function CustomersScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.cream },
   page: { padding: 20, gap: 12, paddingBottom: 40, backgroundColor: Colors.cream },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.mocha,
-    borderBottomWidth: 3,
-    borderBottomColor: Colors.gold,
-    alignSelf: 'flex-start',
-    paddingBottom: 4,
-  },
+  title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   big: { fontSize: 26, fontWeight: '700', color: Colors.ink },
   row: {
     minHeight: Layout.minTapTarget,
@@ -189,7 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
   },
-  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
 });

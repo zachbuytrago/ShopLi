@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
   },
-  chipOn: { backgroundColor: Colors.terracotta, borderColor: Colors.terracotta },
+  chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
 });
