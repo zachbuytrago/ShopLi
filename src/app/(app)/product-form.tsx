@@ -10,7 +10,7 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney, parseWholeNumber } from '@/lib/format';
+import { money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
 import { guessCategory } from '@/lib/auto-category';
 import { lookupOpenFoodFacts } from '@/lib/openfoodfacts';
 import { setProductPhoto, setProductPhotoFromUrl } from '@/lib/photos';
@@ -29,11 +29,20 @@ type FormState = {
   lowLevel: string;
   perPack: string;
   packCost: string;
+  unit: string; // 'pc' (by the piece) or kg, g, L, mL (sold by weight or volume)
 };
+
+const UNITS: { value: string; label: string }[] = [
+  { value: 'pc', label: 'Piece' },
+  { value: 'kg', label: 'Kilo (kg)' },
+  { value: 'g', label: 'Gram (g)' },
+  { value: 'L', label: 'Liter (L)' },
+  { value: 'mL', label: 'Milliliter (mL)' },
+];
 
 // New products start with 999 in stock and a low-stock warning at 6 (change them per product if needed).
 const EMPTY: FormState = {
-  name: '', price: '', category: '', barcode: '', stock: '999', cost: '', lowLevel: '6', perPack: '', packCost: '',
+  name: '', price: '', category: '', barcode: '', stock: '999', cost: '', lowLevel: '6', perPack: '', packCost: '', unit: 'pc',
 };
 
 /** What the barcode lookup found: a product already in your catalog, an Open Food Facts match, or nothing. */
@@ -54,6 +63,7 @@ function fromProduct(product: ProductRow, categoryName: string | null): FormStat
     lowLevel: product.low_stock_level ? String(product.low_stock_level) : '',
     perPack: product.pieces_per_pack ? String(product.pieces_per_pack) : '',
     packCost: product.pack_cost != null ? product.pack_cost.toFixed(2) : '',
+    unit: product.unit,
   };
 }
 
@@ -208,7 +218,7 @@ export default function ProductFormScreen() {
     const name = form.name.trim();
     const price = parseMoney(form.price);
     const cost = perPiece !== null ? perPiece : form.cost.trim() === '' ? 0 : parseMoney(form.cost);
-    const stock = parseWholeNumber(form.stock);
+    const stock = parseQuantity(form.stock, form.unit);
     const lowLevel = parseWholeNumber(form.lowLevel);
     const perPack = form.perPack.trim() === '' ? null : parseWholeNumber(form.perPack);
     const packCost = form.packCost.trim() === '' ? null : parseMoney(form.packCost);
@@ -216,7 +226,10 @@ export default function ProductFormScreen() {
     if (!name) return setError('Enter the product name.');
     if (price === null) return setError('Enter the selling price, like 28 or 28.50.');
     if (cost === null) return setError('The cost must be a price like 20 or 20.50.');
-    if (stock === null || lowLevel === null) return setError('Stock and low-stock level are whole numbers.');
+    if (stock === null) {
+      return setError(form.unit === 'pc' ? 'Stock is a whole number.' : 'Stock is a number like 12 or 12.5.');
+    }
+    if (lowLevel === null) return setError('Low-stock level is a whole number.');
     if (perPack !== null && perPack < 1) return setError('Pieces per pack must be 1 or more.');
     if ((perPack === null) !== (packCost === null)) {
       return setError('Fill in both pieces per pack and pack cost, or leave both empty.');
@@ -237,6 +250,7 @@ export default function ProductFormScreen() {
             barcode,
             category_id: categoryId,
             stock,
+            unit: form.unit,
             low_stock_level: lowLevel,
             pieces_per_pack: perPack,
             pack_cost: packCost,
@@ -285,6 +299,7 @@ export default function ProductFormScreen() {
           selling_price: price,
           cost_price: cost,
           stock,
+          unit: form.unit,
           low_stock_level: lowLevel,
           pieces_per_pack: perPack,
           pack_cost: packCost,
@@ -395,7 +410,7 @@ export default function ProductFormScreen() {
       <Card>
         <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
         <Field
-          label="Selling price *"
+          label={form.unit === 'pc' ? 'Selling price *' : `Selling price per ${form.unit} *`}
           value={form.price}
           onChangeText={set('price')}
           keyboardType="decimal-pad"
@@ -500,7 +515,31 @@ export default function ProductFormScreen() {
 
       <Card>
         <Muted>Optional. You can fill these in later.</Muted>
-        <Field label="Stock (pieces)" value={form.stock} onChangeText={set('stock')} keyboardType="number-pad" placeholder="0" />
+        <Muted>Sold by</Muted>
+        <View style={styles.hints}>
+          {UNITS.map((u) => (
+            <Pressable
+              key={u.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: form.unit === u.value }}
+              onPress={() => set('unit')(u.value)}
+              style={[styles.hint, form.unit === u.value && styles.hintOn]}>
+              <Text style={[styles.hintText, form.unit === u.value && styles.hintTextOn]}>{u.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {form.unit !== 'pc' ? (
+          <Text style={styles.calc}>
+            The price and the stock are per {form.unit}. At the counter you type how much the customer wants, like 0.25.
+          </Text>
+        ) : null}
+        <Field
+          label={form.unit === 'pc' ? 'Stock (pieces)' : `Stock (${form.unit})`}
+          value={form.stock}
+          onChangeText={set('stock')}
+          keyboardType={form.unit === 'pc' ? 'number-pad' : 'decimal-pad'}
+          placeholder="0"
+        />
         <Field
           label={perPiece !== null ? 'Cost price (worked out from the pack)' : 'Cost price'}
           value={perPiece !== null ? perPiece.toFixed(2) : form.cost}
@@ -576,6 +615,8 @@ const styles = StyleSheet.create({
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
+  hintOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  hintTextOn: { color: Colors.white },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
   saved: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },

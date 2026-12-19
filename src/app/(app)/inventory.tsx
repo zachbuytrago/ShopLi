@@ -6,7 +6,7 @@ import { Button, ErrorText, Field, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney, parseWholeNumber } from '@/lib/format';
+import { money, parseMoney, parseQuantity, unitSuffix } from '@/lib/format';
 import { stockState } from '@/lib/product';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -270,9 +270,9 @@ function StockCell({
   async function save() {
     cell.setFocused(false);
     if (cell.text === cell.original) return;
-    const next = parseWholeNumber(cell.text);
+    const next = parseQuantity(cell.text, product.unit);
     if (next === null || cell.text.trim() === '') {
-      onError('Stock is a whole number.');
+      onError(product.unit === 'pc' ? 'Stock is a whole number.' : 'Stock is a number like 12 or 12.5.');
       return cell.setText(cell.original);
     }
     cell.setSaving(true);
@@ -293,8 +293,8 @@ function StockCell({
       onBlur={save}
       onSubmitEditing={save}
       selectTextOnFocus
-      keyboardType="number-pad"
-      accessibilityLabel={`Stock of ${product.name}`}
+      keyboardType={product.unit === 'pc' ? 'number-pad' : 'decimal-pad'}
+      accessibilityLabel={`Stock of ${product.name}${unitSuffix(product.unit)}`}
       style={[styles.input, styles.cNum, cell.saving && styles.saving]}
     />
   );
@@ -317,8 +317,8 @@ function RestockPanel({
 
   async function save() {
     setError(null);
-    const n = parseWholeNumber(qty);
-    if (!n || n < 1) return setError('Enter how many were received.');
+    const n = parseQuantity(qty, unit === 'packs' ? 'pc' : product.unit);
+    if (!n || n <= 0) return setError('Enter how many were received.');
     setBusy(true);
     const { data, error: err } = await supabase.rpc('restock', {
       p_product_id: product.id,
@@ -337,7 +337,13 @@ function RestockPanel({
   return (
     <View style={styles.panel}>
       <Text style={styles.panelTitle}>Restock {product.name}</Text>
-      <Field label="Received" value={qty} onChangeText={setQty} keyboardType="number-pad" placeholder="How many" />
+      <Field
+        label={product.unit === 'pc' ? 'Received' : `Received (${product.unit})`}
+        value={qty}
+        onChangeText={setQty}
+        keyboardType={product.unit === 'pc' || unit === 'packs' ? 'number-pad' : 'decimal-pad'}
+        placeholder="How many"
+      />
       {hasPacks ? (
         <View style={styles.chips}>
           <Chip label="Pieces" on={unit === 'pieces'} onPress={() => setUnit('pieces')} />
