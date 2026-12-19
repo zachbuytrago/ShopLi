@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccountPanel } from '@/components/account-panel';
+import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
@@ -121,6 +122,7 @@ export default function StoreScreen() {
 
   return (
     <Screen title="Store">
+      <Columns weights={[3, 2]}>
       {details ? (
         <Card>
           <Heading>Store details</Heading>
@@ -138,6 +140,7 @@ export default function StoreScreen() {
         <Muted>Loading…</Muted>
       )}
 
+      <>
       <Card>
         <Heading>People</Heading>
         {members.map((m) => {
@@ -173,6 +176,8 @@ export default function StoreScreen() {
       </Card>
 
       <AccountPanel />
+      </>
+      </Columns>
     </Screen>
   );
 }

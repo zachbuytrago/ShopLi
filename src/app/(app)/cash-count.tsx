@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -126,8 +127,10 @@ export default function CashCountScreen() {
   }
 
   return (
-    <Screen title="Cash count">
+    <Screen title="Cash count" width="list">
       <ErrorText message={error} />
+      <Columns>
+        <>
       {today ? (
         <Card>
           <Heading>Today so far</Heading>
@@ -155,6 +158,8 @@ export default function CashCountScreen() {
           placeholder="Count it and type the total"
         />
       </Card>
+        </>
+        <>
       {expected !== null ? (
         <Card>
           <Line label="The drawer should have" value={money(expected, currency)} />
@@ -183,6 +188,8 @@ export default function CashCountScreen() {
           <Notice message={notice} />
         </>
       ) : null}
+        </>
+      </Columns>
     </Screen>
   );
 }

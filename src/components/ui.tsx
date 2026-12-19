@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { Colors, Layout, Radius, Shadow } from '@/constants/theme';
+import { useFitButtons } from '@/lib/layout';
 
 export function Card({
   children,
@@ -74,10 +75,13 @@ type ButtonProps = {
   loading?: boolean;
   disabled?: boolean;
   variant?: 'primary' | 'secondary';
+  /** Fill the row even on a computer (by default a computer-layout page sizes buttons to their text). */
+  block?: boolean;
 };
 
-export function Button({ title, onPress, loading, disabled, variant = 'primary' }: ButtonProps) {
+export function Button({ title, onPress, loading, disabled, variant = 'primary', block }: ButtonProps) {
   const primary = variant === 'primary';
+  const fit = useFitButtons() && !block;
   return (
     <Pressable
       accessibilityRole="button"
@@ -85,6 +89,7 @@ export function Button({ title, onPress, loading, disabled, variant = 'primary' 
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
+        fit && styles.buttonFit,
         primary ? styles.buttonPrimary : styles.buttonSecondary,
         (disabled || loading) && styles.buttonDisabled,
         pressed && styles.buttonPressed,
@@ -166,6 +171,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
+  buttonFit: { alignSelf: 'flex-start', minWidth: 200, paddingHorizontal: 28 },
   buttonPrimary: { backgroundColor: Colors.terracotta },
   buttonSecondary: { backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.terracotta },
   buttonDisabled: { opacity: 0.6 },

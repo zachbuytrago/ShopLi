@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { useState, type ComponentProps } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -9,6 +11,7 @@ import { guessCategory } from '@/lib/auto-category';
 import { useCatalog } from '@/lib/catalog';
 import { downloadText, parseCsv, pickTextFile, toCsv } from '@/lib/csv';
 import { parseMoney, parseWholeNumber } from '@/lib/format';
+import { useWide } from '@/lib/layout';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -47,6 +50,7 @@ const guess = (header: string[]): Record<FieldKey, number> => {
 
 // Back-office data tools: export to CSV (spreadsheets, backups) and import products from a CSV file.
 export default function DataScreen() {
+  const wide = useWide();
   const { active } = useAuth();
   const catalog = useCatalog();
   const [busy, setBusy] = useState<string | null>(null);
@@ -313,95 +317,159 @@ export default function DataScreen() {
       <Notice message={notice} />
       <Notice message={progress} />
 
-      <Card>
-        <Heading>Export</Heading>
-        <Muted>Downloads CSV files you can open in Excel or Google Sheets. Good for backups too.</Muted>
-        <Button title="Products" variant="secondary" onPress={exportProducts} loading={busy === 'products'} />
-        {isOwner ? (
-          <>
-            <Button title="Sales (one line per item)" variant="secondary" onPress={exportSales} loading={busy === 'sales'} />
-            <Button title="Customers and utang history" variant="secondary" onPress={exportTabs} loading={busy === 'tabs'} />
-          </>
-        ) : null}
-      </Card>
-
-      <Card>
-        <Heading>Auto-categorize</Heading>
-        <Muted>
-          {uncategorized === 0
-            ? 'Every product has a category.'
-            : `${uncategorized} product${uncategorized === 1 ? ' has' : 's have'} no category. ShopLi can place ${autoPlan.length} of them from their names; the rest need you.`}
-        </Muted>
-        {autoPlan.slice(0, 8).map(({ product, category }) => (
-          <Text key={product.id} style={styles.previewLine}>
-            {product.name} → {category}
-          </Text>
-        ))}
-        {autoPlan.length > 8 ? <Muted>…and {autoPlan.length - 8} more</Muted> : null}
-        {autoPlan.length > 0 ? (
-          <Button
-            title={`Categorize ${autoPlan.length} product${autoPlan.length === 1 ? '' : 's'}`}
-            onPress={autoCategorize}
-            loading={busy === 'auto'}
-          />
-        ) : null}
-        <Muted>Products that already have a category are never changed.</Muted>
-      </Card>
-
-      <Card>
-        <Heading>Import products</Heading>
-        <Muted>
-          Use a CSV with a header row. Rows match an existing product by barcode first, then by name. Matches are
-          updated; everything else is added (new products need a selling price).
-        </Muted>
-        {!file ? <Button title="Choose CSV file" onPress={chooseFile} /> : null}
-
-        {file && map ? (
-          <View style={styles.gap}>
-            <Text style={styles.strong}>{file.name} · {file.rows.length} rows</Text>
-            <Text style={styles.label}>Match each ShopLi field to a column</Text>
-            {FIELDS.map((f) => (
-              <View key={f.key} style={styles.mapRow}>
-                <Text style={styles.fieldName}>{f.label}{f.required ? ' *' : ''}</Text>
-                <View style={styles.chips}>
-                  <Chip label="— none —" on={map[f.key] < 0} onPress={() => setMap({ ...map, [f.key]: -1 })} />
-                  {file.header.map((h, i) => (
-                    <Chip key={`${h}-${i}`} label={h || `Column ${i + 1}`} on={map[f.key] === i} onPress={() => setMap({ ...map, [f.key]: i })} />
-                  ))}
-                </View>
-              </View>
-            ))}
-
-            {current ? (
-              <View style={styles.gap}>
-                <Text style={styles.strong}>
-                  Preview: {current.create.length} to add, {current.update.length} to update, {current.bad.length} skipped
-                </Text>
-                {current.bad.slice(0, 6).map((b) => (
-                  <Text key={b} style={styles.bad}>{b}</Text>
-                ))}
-                {current.bad.length > 6 ? <Muted>…and {current.bad.length - 6} more skipped rows</Muted> : null}
-                <Pressable accessibilityRole="switch" accessibilityState={{ checked: addStock }} onPress={() => setAddStock((on) => !on)} style={styles.toggle}>
-                  <Text style={styles.toggleText}>
-                    {addStock ? '☑' : '☐'} Stock column is pieces received: add to current stock (for supplier deliveries)
-                  </Text>
-                </Pressable>
-                <Muted>{addStock ? 'Existing products get the stock added and a restock entry.' : 'Existing products get their stock set to the number in the file.'}</Muted>
-              </View>
-            ) : null}
-
-            {missingName ? <ErrorText message="Choose the column that holds the product name." /> : null}
-            <Button
-              title={`Import ${current ? current.create.length + current.update.length : 0} rows`}
-              onPress={doImport}
-              loading={busy === 'import'}
-              disabled={missingName || !current || current.create.length + current.update.length === 0}
+      {wide ? (
+        <View style={styles.exportSection}>
+          <Heading>Export</Heading>
+          <Muted>Downloads CSV files you can open in Excel or Google Sheets. Good for backups too.</Muted>
+          <View style={styles.exportRow}>
+            <ExportCard
+              icon="cube-outline"
+              title="Products"
+              text="Every product with its price, cost, stock and category."
+              onPress={exportProducts}
+              loading={busy === 'products'}
             />
-            <Button title="Choose a different file" variant="secondary" onPress={chooseFile} disabled={busy === 'import'} />
+            {isOwner ? (
+              <>
+                <ExportCard
+                  icon="receipt-outline"
+                  title="Sales"
+                  text="One line per item sold, with the receipt, date and payment."
+                  onPress={exportSales}
+                  loading={busy === 'sales'}
+                />
+                <ExportCard
+                  icon="people-outline"
+                  title="Customers"
+                  text="Two files: customers with what they owe, and every utang and payment."
+                  onPress={exportTabs}
+                  loading={busy === 'tabs'}
+                />
+              </>
+            ) : null}
           </View>
-        ) : null}
-      </Card>
+        </View>
+      ) : (
+        <Card>
+          <Heading>Export</Heading>
+          <Muted>Downloads CSV files you can open in Excel or Google Sheets. Good for backups too.</Muted>
+          <Button title="Products" variant="secondary" onPress={exportProducts} loading={busy === 'products'} />
+          {isOwner ? (
+            <>
+              <Button title="Sales (one line per item)" variant="secondary" onPress={exportSales} loading={busy === 'sales'} />
+              <Button title="Customers and utang history" variant="secondary" onPress={exportTabs} loading={busy === 'tabs'} />
+            </>
+          ) : null}
+        </Card>
+      )}
+
+      <Columns weights={[2, 3]}>
+        <Card>
+          <Heading>Auto-categorize</Heading>
+          <Muted>
+            {uncategorized === 0
+              ? 'Every product has a category.'
+              : `${uncategorized} product${uncategorized === 1 ? ' has' : 's have'} no category. ShopLi can place ${autoPlan.length} of them from their names; the rest need you.`}
+          </Muted>
+          {autoPlan.slice(0, 8).map(({ product, category }) => (
+            <Text key={product.id} style={styles.previewLine}>
+              {product.name} → {category}
+            </Text>
+          ))}
+          {autoPlan.length > 8 ? <Muted>…and {autoPlan.length - 8} more</Muted> : null}
+          {autoPlan.length > 0 ? (
+            <Button
+              title={`Categorize ${autoPlan.length} product${autoPlan.length === 1 ? '' : 's'}`}
+              onPress={autoCategorize}
+              loading={busy === 'auto'}
+            />
+          ) : null}
+          <Muted>Products that already have a category are never changed.</Muted>
+        </Card>
+
+        <Card>
+          <Heading>Import products</Heading>
+          <Muted>
+            Use a CSV with a header row. Rows match an existing product by barcode first, then by name. Matches are
+            updated; everything else is added (new products need a selling price).
+          </Muted>
+          {!file ? <Button title="Choose CSV file" onPress={chooseFile} /> : null}
+
+          {file && map ? (
+            <View style={styles.gap}>
+              <Text style={styles.strong}>{file.name} · {file.rows.length} rows</Text>
+              <Text style={styles.label}>Match each ShopLi field to a column</Text>
+              {FIELDS.map((f) => (
+                <View key={f.key} style={styles.mapRow}>
+                  <Text style={styles.fieldName}>{f.label}{f.required ? ' *' : ''}</Text>
+                  <View style={styles.chips}>
+                    <Chip label="— none —" on={map[f.key] < 0} onPress={() => setMap({ ...map, [f.key]: -1 })} />
+                    {file.header.map((h, i) => (
+                      <Chip key={`${h}-${i}`} label={h || `Column ${i + 1}`} on={map[f.key] === i} onPress={() => setMap({ ...map, [f.key]: i })} />
+                    ))}
+                  </View>
+                </View>
+              ))}
+
+              {current ? (
+                <View style={styles.gap}>
+                  <Text style={styles.strong}>
+                    Preview: {current.create.length} to add, {current.update.length} to update, {current.bad.length} skipped
+                  </Text>
+                  {current.bad.slice(0, 6).map((b) => (
+                    <Text key={b} style={styles.bad}>{b}</Text>
+                  ))}
+                  {current.bad.length > 6 ? <Muted>…and {current.bad.length - 6} more skipped rows</Muted> : null}
+                  <Pressable accessibilityRole="switch" accessibilityState={{ checked: addStock }} onPress={() => setAddStock((on) => !on)} style={styles.toggle}>
+                    <Text style={styles.toggleText}>
+                      {addStock ? '☑' : '☐'} Stock column is pieces received: add to current stock (for supplier deliveries)
+                    </Text>
+                  </Pressable>
+                  <Muted>{addStock ? 'Existing products get the stock added and a restock entry.' : 'Existing products get their stock set to the number in the file.'}</Muted>
+                </View>
+              ) : null}
+
+              {missingName ? <ErrorText message="Choose the column that holds the product name." /> : null}
+              <Button
+                title={`Import ${current ? current.create.length + current.update.length : 0} rows`}
+                onPress={doImport}
+                loading={busy === 'import'}
+                disabled={missingName || !current || current.create.length + current.update.length === 0}
+              />
+              <Button title="Choose a different file" variant="secondary" onPress={chooseFile} disabled={busy === 'import'} />
+            </View>
+          ) : null}
+        </Card>
+      </Columns>
     </Screen>
+  );
+}
+
+/** One export on the computer layout: an icon, what the file holds, and a download button. */
+function ExportCard({
+  icon,
+  title,
+  text,
+  onPress,
+  loading,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  text: string;
+  onPress: () => void;
+  loading: boolean;
+}) {
+  return (
+    <Card style={styles.exportCard}>
+      <View style={styles.exportIcon}>
+        <Ionicons name={icon} size={22} color={Colors.terracotta} />
+      </View>
+      <Heading>{title}</Heading>
+      <View style={styles.exportText}>
+        <Muted>{text}</Muted>
+      </View>
+      <Button title="Download CSV" variant="secondary" onPress={onPress} loading={loading} block />
+    </Card>
   );
 }
 
@@ -415,6 +483,18 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 
 const styles = StyleSheet.create({
   gap: { gap: 10 },
+  exportSection: { gap: 8 },
+  exportRow: { flexDirection: 'row', alignItems: 'stretch', gap: 16, marginTop: 4 },
+  exportCard: { flex: 1, minWidth: 0 },
+  exportIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: Colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportText: { flex: 1 },
   strong: { fontSize: 15, fontWeight: '700', color: Colors.espresso },
   label: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
   mapRow: { gap: 6 },
