@@ -10,11 +10,12 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney, parseWholeNumber } from '@/lib/format';
+import { guessCategory } from '@/lib/auto-category';
 import { setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
 
-type Params = { id?: string; copyFrom?: string; barcode?: string; name?: string; photo?: string };
+type Params = { id?: string; copyFrom?: string; barcode?: string; name?: string; photo?: string; category?: string };
 
 type FormState = {
   name: string;
@@ -61,6 +62,7 @@ export default function ProductFormScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [categoryAuto, setCategoryAuto] = useState(true); // true until you type or pick a category yourself
   const [photoUsed, setPhotoUsed] = useState(false); // the online photo belongs to the first product saved only
 
   // Fill the form once the product we are editing or copying is available.
@@ -71,7 +73,9 @@ export default function ProductFormScreen() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: fill the form once the product is known
       setForm(editing ? filled : { ...filled, barcode: '', stock: '' }); // a copy gets its own barcode and stock
     } else {
-      setForm({ ...EMPTY, barcode: params.barcode ?? '', name: params.name ?? '' });
+      const name = params.name ?? '';
+      const category = params.category || guessCategory(name, catalog.categories.map((c) => c.name)) || '';
+      setForm({ ...EMPTY, barcode: params.barcode ?? '', name, category });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceId, params.barcode, params.name]);
@@ -106,6 +110,21 @@ export default function ProductFormScreen() {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSaved(null);
   };
+
+  // New products: the category follows the name until you choose one yourself.
+  const suggestCategory = !source && categoryAuto;
+  function setName(value: string) {
+    setSaved(null);
+    setForm((prev) => ({
+      ...prev,
+      name: value,
+      ...(suggestCategory ? { category: guessCategory(value, catalog.categories.map((c) => c.name)) ?? '' } : {}),
+    }));
+  }
+  function setCategory(value: string) {
+    setCategoryAuto(false);
+    set('category')(value);
+  }
 
   /** Finds the category by name (any capitalisation), or creates it. Returns its id, or null for none. */
   async function resolveCategory(name: string): Promise<string | null> {
@@ -178,6 +197,7 @@ export default function ProductFormScreen() {
           ['cost', cost, editing.cost_price],
         ] as const) {
           if (next === current) continue;
+          if (type === 'cost' && perPiece !== null) continue; // the database sets the cost from the pack fields
           const { data: result, error: rpcError } = await supabase.rpc('set_price', {
             p_product_id: editing.id,
             p_expected: current,
@@ -268,7 +288,7 @@ export default function ProductFormScreen() {
   return (
     <Screen title={editing ? 'Edit product' : params.copyFrom ? 'Duplicate product' : 'Add product'}>
       <Card>
-        <Field label="Name *" value={form.name} onChangeText={set('name')} placeholder="Sardines 155g" />
+        <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
         <Field
           label="Selling price *"
           value={form.price}
@@ -277,15 +297,15 @@ export default function ProductFormScreen() {
           placeholder="28.00"
         />
         <Field
-          label="Category"
+          label={suggestCategory && form.category ? 'Category (suggested, change it if wrong)' : 'Category'}
           value={form.category}
-          onChangeText={set('category')}
+          onChangeText={setCategory}
           placeholder="Canned goods (a new name creates the category)"
         />
         {categoryHints.length > 0 ? (
           <View style={styles.hints}>
             {categoryHints.map((c) => (
-              <Pressable key={c.id} onPress={() => set('category')(c.name)} style={styles.hint}>
+              <Pressable key={c.id} onPress={() => setCategory(c.name)} style={styles.hint}>
                 <Text style={styles.hintText}>{c.name}</Text>
               </Pressable>
             ))}

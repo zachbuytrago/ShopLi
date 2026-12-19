@@ -10,6 +10,7 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
+import { guessCategory } from '@/lib/auto-category';
 import { lookupOpenFoodFacts, type FoodInfo } from '@/lib/openfoodfacts';
 import type { ProductRow } from '@/lib/types';
 
@@ -126,7 +127,16 @@ export default function ScanScreen() {
                     params: {
                       barcode: result.code,
                       ...(result.online && result.online !== 'loading'
-                        ? { name: result.online.name, ...(result.online.imageUrl ? { photo: result.online.imageUrl } : {}) }
+                        ? {
+                            name: result.online.name,
+                            ...(result.online.imageUrl ? { photo: result.online.imageUrl } : {}),
+                            category:
+                              guessCategory(
+                                result.online.name,
+                                catalog.categories.map((c) => c.name),
+                                result.online.categories,
+                              ) ?? '',
+                          }
                         : {}),
                     },
                   })
