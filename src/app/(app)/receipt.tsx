@@ -1,3 +1,4 @@
+import * as Print from 'expo-print';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
@@ -158,6 +159,45 @@ export default function ReceiptScreen() {
     return out.join('\n');
   }
 
+  /** Phone: the system print screen, to any printer your phone can reach. Sized for a 58 mm receipt roll. */
+  async function printOnPhone() {
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const row = (a: string, b: string, bold = false) =>
+      `<div class="r${bold ? ' b' : ''}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+    const lines = [
+      `<div class="c b">${esc(info?.name ?? active!.store.name)}</div>`,
+      info?.tagline ? `<div class="c">${esc(info.tagline)}</div>` : '',
+      info?.address ? `<div class="c">${esc(info.address)}</div>` : '',
+      info?.phone ? `<div class="c">${esc(info.phone)}</div>` : '',
+      '<hr/>',
+      sale!.voided_at ? '<div class="c b">*** VOIDED ***</div>' : '',
+      `<div>${esc(label)}</div><div>${esc(when)}</div>`,
+      cashier ? `<div>Cashier: ${esc(cashier)}</div>` : '',
+      customerName ? `<div>Customer: ${esc(customerName)}</div>` : '',
+      '<hr/>',
+      ...items.map((item) => row(`${item.quantity} x ${item.product_name}`, money(item.line_total, currency))),
+      '<hr/>',
+      row('Subtotal', money(sale!.subtotal, currency)),
+      sale!.discount > 0 ? row('Discount', `-${money(sale!.discount, currency)}`) : '',
+      sale!.tax > 0 ? row('Tax', money(sale!.tax, currency)) : '',
+      row('TOTAL', money(sale!.total, currency), true),
+      row(PAYMENT_LABEL[sale!.payment_method], money(sale!.amount_tendered, currency)),
+      sale!.payment_method === 'cash' ? row('Change', money(sale!.change_due, currency)) : '',
+      info?.receipt_footer ? `<div class="c" style="margin-top:8px">${esc(info.receipt_footer)}</div>` : '',
+    ];
+    const html =
+      '<html><head><meta name="viewport" content="width=device-width"/><style>' +
+      'body{font-family:monospace;font-size:12px;margin:0;padding:4px;width:220px;color:#000}' +
+      '.c{text-align:center}.b{font-weight:bold}.r{display:flex;justify-content:space-between;gap:6px}' +
+      'hr{border:0;border-top:1px dashed #000;margin:6px 0}' +
+      `</style></head><body>${lines.join('')}</body></html>`;
+    try {
+      await Print.printAsync({ html, width: 226 });
+    } catch {
+      setVoidError('Could not open printing. You can still use Share receipt.');
+    }
+  }
+
   function print() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const style = document.createElement('style');
@@ -206,7 +246,7 @@ export default function ReceiptScreen() {
 
       <Button title="New sale" onPress={() => router.navigate('/sell')} />
       <Button title="Share receipt" variant="secondary" onPress={() => Share.share({ message: asText() })} />
-      {Platform.OS === 'web' ? <Button title="Print" variant="secondary" onPress={print} /> : null}
+      <Button title="Print" variant="secondary" onPress={Platform.OS === 'web' ? print : printOnPhone} />
       <ErrorText message={voidError} />
       {canVoid && voidStep === 'idle' ? (
         <Button title="Void this sale" variant="secondary" onPress={() => setVoidStep('confirm')} />
