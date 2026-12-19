@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Pager, usePage } from '@/components/pager';
+import { ReceiptView } from '@/components/receipt-view';
 import type { ScrollHandle } from '@/components/screen';
 import { Cell, Table, TableRow } from '@/components/table';
-import { ErrorText, Muted } from '@/components/ui';
+import { Card, ErrorText, Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
@@ -81,6 +82,8 @@ export default function ReceiptsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [date, setDate] = useState<DateFilter>({ mode: 'all' });
+  // The receipt shown beside the table on a computer.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [hours, setHours] = useState<{ from: number; to: number }>({ from: 0, to: 24 });
   const storeId = active?.store.id;
   const digits = query.replace(/\D/g, '');
@@ -238,30 +241,51 @@ export default function ReceiptsScreen() {
         {rows.length === 0 && !loading && !error ? (
           <Muted>{date.mode === 'all' && !digits ? 'No receipts yet.' : 'No receipts match these filters.'}</Muted>
         ) : null}
-        {wide && rows.length > 0 ? (
-          <Table columns={COLUMNS}>
-            {rows.map((row) => (
-              <TableRow
-                key={row.id}
-                label={receiptLabel(row.receipt_no)}
-                onPress={() => router.navigate({ pathname: '/receipt', params: { id: row.id } })}>
-                <Cell flex={COLUMNS[0].flex} strong>
-                  {receiptLabel(row.receipt_no)}
-                </Cell>
-                <Cell flex={COLUMNS[1].flex}>{timeLabel(row.created_at)}</Cell>
-                <Cell flex={COLUMNS[2].flex}>{PAYMENT_LABEL[row.payment_method]}</Cell>
-                <Cell flex={COLUMNS[3].flex} muted>
-                  {catalog.memberName(row.cashier_id) ?? '—'}
-                </Cell>
-                <Cell flex={COLUMNS[4].flex} align="right">
-                  <View style={styles.totalCell}>
-                    {row.voided_at ? <Text style={styles.voided}>VOIDED</Text> : null}
-                    <Text style={[styles.total, row.voided_at ? styles.struck : null]}>{money(row.total, currency)}</Text>
-                  </View>
-                </Cell>
-              </TableRow>
-            ))}
-          </Table>
+        {wide ? (
+          <View style={styles.split}>
+            <View style={styles.splitMain}>
+              {rows.length > 0 ? (
+              <Table columns={COLUMNS}>
+                {rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    label={receiptLabel(row.receipt_no)}
+                    selected={openId === row.id}
+                    onPress={() => setOpenId(row.id)}>
+                    <Cell flex={COLUMNS[0].flex} strong>
+                      {receiptLabel(row.receipt_no)}
+                    </Cell>
+                    <Cell flex={COLUMNS[1].flex}>{timeLabel(row.created_at)}</Cell>
+                    <Cell flex={COLUMNS[2].flex}>{PAYMENT_LABEL[row.payment_method]}</Cell>
+                    <Cell flex={COLUMNS[3].flex} muted>
+                      {catalog.memberName(row.cashier_id) ?? '—'}
+                    </Cell>
+                    <Cell flex={COLUMNS[4].flex} align="right">
+                      <View style={styles.totalCell}>
+                        {row.voided_at ? <Text style={styles.voided}>VOIDED</Text> : null}
+                        <Text style={[styles.total, row.voided_at ? styles.struck : null]}>{money(row.total, currency)}</Text>
+                      </View>
+                    </Cell>
+                  </TableRow>
+                ))}
+              </Table>
+              ) : null}
+            </View>
+            <View style={styles.splitSide}>
+              {openId ? (
+                <ReceiptView
+                  key={openId}
+                  id={openId}
+                  panel
+                  onVoided={(id) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, voided_at: new Date().toISOString() } : r)))}
+                />
+              ) : (
+                <Card>
+                  <Muted>Click a receipt to see it here.</Muted>
+                </Card>
+              )}
+            </View>
+          </View>
         ) : null}
         {!wide ? rows.map((row) => (
           <Pressable
@@ -339,7 +363,7 @@ function Stepper({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: Colors.cream },
   content: { padding: 20, gap: 12, paddingBottom: 40 },
-  contentWide: { width: '100%', maxWidth: CONTENT_WIDTH.list, padding: 24 },
+  contentWide: { width: '100%', maxWidth: CONTENT_WIDTH.wide, padding: 24, alignSelf: 'center' },
   filterStack: { gap: 12 },
   filterBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   searchWide: { flex: 1 },
@@ -347,6 +371,9 @@ const styles = StyleSheet.create({
   segmentFill: { flex: 1 },
   segmentWide: { minHeight: 44, paddingHorizontal: 18 },
   filterCardWide: { maxWidth: 520 },
+  split: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  splitMain: { flex: 1, minWidth: 0 },
+  splitSide: { width: 380 },
   totalCell: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   searchBox: {
