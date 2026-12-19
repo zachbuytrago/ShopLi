@@ -3,12 +3,24 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { CategoryIcon } from '@/components/category-icon';
 import { Button, ErrorText, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { photoUrl, pickPhoto, removeProductPhoto, setProductPhoto, type PickedPhoto } from '@/lib/photos';
 
-/** Shows a product photo from the private bucket, or a placeholder icon. */
-export function ProductThumb({ path, size = 56 }: { path: string | null; size?: number }) {
+/**
+ * Shows a product photo from the private bucket. With no photo it shows the category's tinted icon
+ * (pass `categoryName`, or null for a plain box), or a photo placeholder when `categoryName` is left out.
+ */
+export function ProductThumb({
+  path,
+  size = 56,
+  categoryName,
+}: {
+  path: string | null;
+  size?: number;
+  categoryName?: string | null;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -22,6 +34,7 @@ export function ProductThumb({ path, size = 56 }: { path: string | null; size?: 
     };
   }, [path]);
   const box = { width: size, height: size, borderRadius: size > 100 ? 12 : 8 };
+  if ((!path || !url) && categoryName !== undefined) return <CategoryIcon name={categoryName} size={size} />;
   if (!path || !url) {
     return (
       <View style={[styles.placeholder, box]}>

@@ -97,7 +97,7 @@ export function ProductCard({
   return (
     <View style={[styles.card, state === 'low' && styles.cardLow, state === 'out' && styles.cardOut]}>
       <View style={styles.topRow}>
-        {product.image_path ? <ProductThumb path={product.image_path} /> : null}
+        <ProductThumb path={product.image_path} categoryName={categoryName} size={48} />
         <View style={styles.flex}>
           <Text style={styles.name} numberOfLines={2}>
             {product.name}
