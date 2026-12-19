@@ -27,7 +27,7 @@ import type { ProductRow } from '@/lib/types';
 
 type Status = 'all' | 'low' | 'out' | 'archived';
 
-const STATUS_LABEL = { low: 'Low', out: 'Out', archived: 'Archived' } as const;
+const STATUS_LABEL = { low: 'Low stock', out: 'Out of stock', archived: 'Archived' } as const;
 const PAGE_SIZE = 20;
 
 export default function ProductsScreen() {
@@ -141,15 +141,20 @@ export default function ProductsScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 onPress={() => setStatus(value === 'all' || status !== value ? value : 'all')}
-                style={[styles.segment, on && styles.segmentOn]}>
-                <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>
+                style={[styles.segment, styles.segmentTall, on && styles.segmentOn]}>
+                <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={2}>
                   {value === 'all' ? 'All' : STATUS_LABEL[value]}
-                  {count ? <Text style={[styles.segmentCount, value === 'low' && styles.countLow, value === 'out' && styles.countOut, on && styles.segmentTextOn]}>{` ${count}`}</Text> : null}
                 </Text>
+                {count ? (
+                  <Text style={[styles.segmentCount, value === 'low' && styles.countLow, value === 'out' && styles.countOut, on && styles.segmentTextOn]}>
+                    {count}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
         </View>
+
         {catalog.categories.length > 0 ? (
           <CategoryButton
             selectedName={categoryId ? (catalog.categoryName(categoryId) ?? null) : null}
@@ -342,9 +347,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentTall: { minHeight: 52, borderRadius: 14, paddingVertical: 4 },
   segmentOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
-  segmentText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
-  segmentCount: { fontWeight: '400', color: Colors.grey },
+  segmentText: { fontSize: 13, lineHeight: 16, fontWeight: '600', color: Colors.mocha, textAlign: 'center' },
+  segmentCount: { fontSize: 12, fontWeight: '600', color: Colors.grey },
   countLow: { color: Colors.amberText, fontWeight: '600' },
   countOut: { color: Colors.danger, fontWeight: '600' },
   segmentTextOn: { color: Colors.white },

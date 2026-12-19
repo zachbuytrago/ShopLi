@@ -33,12 +33,13 @@ type FormState = {
   unit: string; // 'pc' (by the piece) or kg, g, L, mL (sold by weight or volume)
 };
 
-const UNITS: { value: string; label: string }[] = [
-  { value: 'pc', label: 'Piece' },
-  { value: 'kg', label: 'Kilo (kg)' },
-  { value: 'g', label: 'Gram (g)' },
-  { value: 'L', label: 'Liter (L)' },
-  { value: 'mL', label: 'Milliliter (mL)' },
+// Sold by: a short mark on top and the full word under it, so all five fit in one fixed row.
+const UNITS: { value: string; short: string; label: string }[] = [
+  { value: 'pc', short: 'pc', label: 'Piece' },
+  { value: 'kg', short: 'kg', label: 'Kilo' },
+  { value: 'g', short: 'g', label: 'Gram' },
+  { value: 'L', short: 'L', label: 'Liter' },
+  { value: 'mL', short: 'mL', label: 'Milliliter' },
 ];
 
 // New products start with 999 in stock and a low-stock warning at 6 (change them per product if needed).
@@ -545,17 +546,24 @@ export default function ProductFormScreen() {
       <Card>
         <Muted>Optional. You can fill these in later.</Muted>
         <Muted>Sold by</Muted>
-        <View style={styles.hints}>
-          {UNITS.map((u) => (
-            <Pressable
-              key={u.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: form.unit === u.value }}
-              onPress={() => set('unit')(u.value)}
-              style={[styles.hint, form.unit === u.value && styles.hintOn]}>
-              <Text style={[styles.hintText, form.unit === u.value && styles.hintTextOn]}>{u.label}</Text>
-            </Pressable>
-          ))}
+        <View style={styles.units}>
+          {UNITS.map((u) => {
+            const on = form.unit === u.value;
+            return (
+              <Pressable
+                key={u.value}
+                accessibilityRole="button"
+                accessibilityLabel={`Sold by ${u.label.toLowerCase()}`}
+                accessibilityState={{ selected: on }}
+                onPress={() => set('unit')(u.value)}
+                style={[styles.unit, on && styles.unitOn]}>
+                <Text style={[styles.unitShort, on && styles.hintTextOn]}>{u.short}</Text>
+                <Text style={[styles.unitLabel, on && styles.hintTextOn]} numberOfLines={1}>
+                  {u.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
         {form.unit !== 'pc' ? (
           <Text style={styles.calc}>
@@ -651,6 +659,21 @@ const styles = StyleSheet.create({
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
   hintOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   hintTextOn: { color: Colors.white },
+  units: { flexDirection: 'row', gap: 6 },
+  unit: {
+    flex: 1,
+    minHeight: 52,
+    paddingHorizontal: 2,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  unitShort: { fontSize: 16, fontWeight: '700', color: Colors.mocha },
+  unitLabel: { fontSize: 11, color: Colors.grey },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
   saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 8, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: Colors.gold },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
