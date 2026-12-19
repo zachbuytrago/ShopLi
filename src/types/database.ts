@@ -225,6 +225,7 @@ export type Database = {
           id: string
           image_path: string | null
           is_archived: boolean
+          is_deleted: boolean
           low_stock_flag: boolean
           low_stock_level: number
           modified_at: string
@@ -247,6 +248,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           is_archived?: boolean
+          is_deleted?: boolean
           low_stock_flag?: boolean
           low_stock_level?: number
           modified_at?: string
@@ -268,6 +270,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           is_archived?: boolean
+          is_deleted?: boolean
           low_stock_flag?: boolean
           low_stock_level?: number
           modified_at?: string
@@ -390,6 +393,8 @@ export type Database = {
           subtotal: number
           tax: number
           total: number
+          voided_at: string | null
+          voided_by: string | null
         }
         ComputedFields: never
         Insert: {
@@ -406,6 +411,8 @@ export type Database = {
           subtotal: number
           tax?: number
           total: number
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
           amount_tendered?: number
@@ -421,6 +428,8 @@ export type Database = {
           subtotal?: number
           tax?: number
           total?: number
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
           {
@@ -442,6 +451,13 @@ export type Database = {
             columns: ["store_id"]
             isOneToOne: false
             referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_voided_by_fkey"
+            columns: ["voided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -634,6 +650,7 @@ export type Database = {
         }
         Returns: Json
       }
+      void_sale: { Args: { p_sale_id: string }; Returns: Json }
     }
     Enums: {
       member_role: "owner" | "co_manager" | "cashier"
