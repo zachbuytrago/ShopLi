@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Animated,
   KeyboardAvoidingView,
@@ -80,6 +80,7 @@ export default function SellScreen() {
   const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hit, setHit] = useState<{ text: string; ok: boolean } | null>(null);
   const [flashOpacity] = useState(() => new Animated.Value(0));
+  const [totalScale] = useState(() => new Animated.Value(1)); // the cart bar total's little bump
   const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [search, setSearch] = useState('');
   const [discountText, setDiscountText] = useState('');
@@ -218,6 +219,15 @@ export default function SellScreen() {
     if (Platform.OS !== 'web') Vibration.vibrate(ok ? 60 : [0, 80, 80, 80]);
   }
 
+  /** A quick bump on the cart bar total, so the cashier sees an item register without reading. */
+  function bumpTotal() {
+    totalScale.setValue(1);
+    Animated.sequence([
+      Animated.timing(totalScale, { toValue: 1.14, duration: 90, useNativeDriver: true }),
+      Animated.spring(totalScale, { toValue: 1, speed: 24, bounciness: 8, useNativeDriver: true }),
+    ]).start();
+  }
+
   function addProduct(productId: string, fromScanner = false) {
     const product = catalog.byId(productId);
     if (!product) return;
@@ -227,6 +237,7 @@ export default function SellScreen() {
     const result = cart.add(product.id, product.stock);
     if (result !== 'added') return warn(`Only ${product.stock}${unitSuffix(product.unit)} of ${product.name} in stock`);
     const text = `${product.name} · ${round3(before + 1)}${unitSuffix(product.unit)} in cart`;
+    bumpTotal();
     if (fromScanner) return signal(`✓ ${text}`, true);
     showBar(`Added ${text}`, () => (before === 0 ? cart.remove(product.id) : cart.setQty(product.id, before)));
   }
@@ -711,7 +722,7 @@ export default function SellScreen() {
                     const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
                     const out = product.stock <= 0;
                     return (
-                      <Pressable
+                      <ScaleTile
                         key={product.id}
                         accessibilityRole="button"
                         accessibilityLabel={`Add ${product.name}${inCart ? `, ${inCart} in cart` : ''}`}
@@ -720,13 +731,7 @@ export default function SellScreen() {
                         onPress={() => addProduct(product.id)}
                         onLongPress={() => setPeekId(product.id)}
                         delayLongPress={350}
-                        style={({ pressed }) => [
-                          styles.tile,
-                          { width: tileWidth },
-                          inCart > 0 && styles.tileOn,
-                          out && styles.tileOut,
-                          pressed && styles.tilePressed,
-                        ]}>
+                        frameStyle={[styles.tile, { width: tileWidth }, inCart > 0 && styles.tileOn, out && styles.tileOut]}>
                         <View style={styles.tileMedia}>
                           {product.image_path ? (
                             <ProductThumb path={product.image_path} size={tileWidth} />
@@ -759,7 +764,7 @@ export default function SellScreen() {
                               : `${moneyShort(product.selling_price, currency)}${product.unit === 'pc' ? '' : `/${product.unit}`}`}
                           </Text>
                         </View>
-                      </Pressable>
+                      </ScaleTile>
                     );
                   })
                 : null}
@@ -809,7 +814,7 @@ export default function SellScreen() {
                   {itemCount} item{itemCount === 1 ? '' : 's'} · tap to review
                 </Text>
               )}
-              <Text style={styles.cartBarTotal}>{moneyShort(totals.total, currency)}</Text>
+              <Animated.Text style={[styles.cartBarTotal, { transform: [{ scale: totalScale }] }]}>{moneyShort(totals.total, currency)}</Animated.Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={openSheet} style={styles.cartBarCharge}>
               <Text style={styles.cartBarChargeText}>Charge</Text>
@@ -937,6 +942,36 @@ function WeightQty({
       <Text style={styles.weightUnit}>{unit}</Text>
       {tooMuch ? <Text style={styles.weightWarn}>Only {max} {unit} in stock</Text> : null}
     </View>
+  );
+}
+
+/** A tile that sinks a little while pressed and springs back, like a real button. */
+function ScaleTile({
+  frameStyle,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Pressable>, 'style' | 'children'> & {
+  frameStyle: ComponentProps<typeof View>['style'];
+  children: ReactNode;
+}) {
+  const [scale] = useState(() => new Animated.Value(1));
+  const springTo = (toValue: number) => Animated.spring(scale, { toValue, speed: 40, bounciness: 6, useNativeDriver: true }).start();
+  return (
+    <Animated.View style={[frameStyle, { transform: [{ scale }] }]}>
+      <Pressable
+        {...props}
+        onPressIn={(event) => {
+          springTo(0.95);
+          props.onPressIn?.(event);
+        }}
+        onPressOut={(event) => {
+          springTo(1);
+          props.onPressOut?.(event);
+        }}
+        style={({ pressed }) => pressed && styles.tilePressed}>
+        {children}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -1082,7 +1117,7 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white, overflow: 'hidden' },
   tileOn: { borderColor: Colors.terracotta, borderWidth: 2 },
   tileOut: { opacity: 0.5 },
-  tilePressed: { opacity: 0.75 },
+  tilePressed: { opacity: 0.85 },
   tileMedia: { height: MEDIA_HEIGHT, backgroundColor: Colors.cream, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileBadge: {
     position: 'absolute',
