@@ -6,6 +6,16 @@ export function money(amount: number, currency = 'PHP'): string {
   }
 }
 
+/** Like money(), but a whole amount drops the cents: ₱17 for 17, ₱17.50 for 17.5. For tiles and compact rows. */
+export function moneyShort(amount: number, currency = 'PHP'): string {
+  const digits = Math.round(amount * 100) % 100 === 0 ? 0 : 2;
+  try {
+    return new Intl.NumberFormat('en-PH', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(digits)}`;
+  }
+}
+
 /** "5 min ago", "1h ago", "3 days ago" */
 export function timeAgo(iso: string, now: number = Date.now()): string {
   const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

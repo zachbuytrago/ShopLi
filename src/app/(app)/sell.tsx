@@ -1,8 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,14 +16,17 @@ import {
 } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
-import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
+import { CategoryIcon } from '@/components/category-icon';
+import { ProductThumb } from '@/components/product-photo';
+import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
-import { money, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
+import { money, moneyShort, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
+import { stockState } from '@/lib/product';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import { isNetworkError, newClientRef, useSalesSync } from '@/lib/sync-sales';
@@ -31,6 +36,13 @@ type CheckoutResult = { sale_id: string };
 
 const METHODS: PaymentMethod[] = ['cash', 'ewallet', 'card', 'utang'];
 const NO_CATEGORY = 'No category';
+const BEST = '__best'; // the Best sellers chip
+const BEST_COUNT = 12;
+const TILE_GAP = 8;
+const MEDIA_HEIGHT = 84;
+
+// The time in ms. Kept outside the component because event handlers may read the clock but rendering may not.
+const clockMs = () => Date.now();
 
 // The counter: scan or search to fill the cart, pick how they pay, charge. The database does the real checkout.
 export default function SellScreen() {
@@ -41,7 +53,10 @@ export default function SellScreen() {
   const sync = useSalesSync();
 
   const [scanning, setScanning] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [bar, setBar] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [peekId, setPeekId] = useState<string | null>(null);
+  const [gridWidth, setGridWidth] = useState(0);
+  const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hit, setHit] = useState<{ text: string; ok: boolean } | null>(null);
   const [flashOpacity] = useState(() => new Animated.Value(0));
   const hitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -106,7 +121,7 @@ export default function SellScreen() {
 
   // How often each product sold in the last 30 days (of the sales you can see), to put best sellers first
   const [sold, setSold] = useState<Map<string, number>>(new Map());
-  const [quickCategory, setQuickCategory] = useState<string | null>(null); // null shows every group
+  const [quickCategory, setQuickCategory] = useState<string | null>(null);
   useEffect(() => {
     if (!storeId) return;
     let cancelled = false;
@@ -141,8 +156,17 @@ export default function SellScreen() {
         items: items.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)),
       }));
   }, [catalog, sold]);
-  const pickedGroup = quickGroups.some((g) => g.name === quickCategory) ? quickCategory : null;
-  const shownGroups = quickGroups.filter((g) => pickedGroup === null || g.name === pickedGroup);
+  // Chips: Best sellers first (only once something has sold in the last 30 days), then each category.
+  // With no sales yet the Best sellers chip is hidden and the grid opens on the first category.
+  const bestSellers = useMemo(() => {
+    const all = quickGroups.flatMap((g) => g.items).filter((p) => (sold.get(p.id) ?? 0) > 0);
+    return all.sort((a, b) => (sold.get(b.id) ?? 0) - (sold.get(a.id) ?? 0) || a.name.localeCompare(b.name)).slice(0, BEST_COUNT);
+  }, [quickGroups, sold]);
+  const chipNames = [...(bestSellers.length > 0 ? [BEST] : []), ...quickGroups.map((g) => g.name)];
+  const pickedChip = quickCategory && chipNames.includes(quickCategory) ? quickCategory : (chipNames[0] ?? null);
+  const tileProducts = pickedChip === BEST ? bestSellers : (quickGroups.find((g) => g.name === pickedChip)?.items ?? []);
+  const tileColumns = Math.max(3, Math.floor((gridWidth + TILE_GAP) / (150 + TILE_GAP)));
+  const tileWidth = gridWidth > 0 ? Math.floor((gridWidth - TILE_GAP * (tileColumns - 1)) / tileColumns) : 0;
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -154,10 +178,13 @@ export default function SellScreen() {
 
   if (!active || !store || !storeId) return null;
 
-  function flash(message: string) {
-    setToast(message);
-    setTimeout(() => setToast((current) => (current === message ? null : current)), 1800);
+  /** A short message pinned to the bottom of the screen. With `undo` it shows an Undo button for a few seconds. */
+  function showBar(text: string, undo?: () => void) {
+    setBar({ text, undo });
+    if (barTimer.current) clearTimeout(barTimer.current);
+    barTimer.current = setTimeout(() => setBar(null), undo ? 4500 : 2500);
   }
+  const flash = showBar;
 
   /** What the cashier sees and feels on a scan: a green (added) or amber (not added) flash over the
    *  camera, a banner with the item and how many are now in the cart, and a short or double buzz. */
@@ -173,17 +200,46 @@ export default function SellScreen() {
   function addProduct(productId: string, fromScanner = false) {
     const product = catalog.byId(productId);
     if (!product) return;
-    const show = fromScanner ? signal : (text: string) => flash(text);
-    if (product.stock <= 0) return show(`${product.name} is out of stock`, false);
-    const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
+    const warn = (text: string) => (fromScanner ? signal(text, false) : showBar(text));
+    if (product.stock <= 0) return warn(`${product.name} is out of stock`);
+    const before = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
     const result = cart.add(product.id, product.stock);
-    if (result === 'added') show(`✓ ${product.name} · ${round3(inCart + 1)}${unitSuffix(product.unit)} in cart`, true);
-    else show(`Only ${product.stock}${unitSuffix(product.unit)} of ${product.name} in stock`, false);
+    if (result !== 'added') return warn(`Only ${product.stock}${unitSuffix(product.unit)} of ${product.name} in stock`);
+    const text = `${product.name} · ${round3(before + 1)}${unitSuffix(product.unit)} in cart`;
+    if (fromScanner) return signal(`✓ ${text}`, true);
+    showBar(`Added ${text}`, () => (before === 0 ? cart.remove(product.id) : cart.setQty(product.id, before)));
+  }
+
+  /** Takes one off a tile that is in the cart (a weight item comes out whole). */
+  function takeOne(productId: string) {
+    const product = catalog.byId(productId);
+    const qty = cart.lines.find((line) => line.productId === productId)?.qty ?? 0;
+    if (!product) return;
+    if (product.unit === 'pc' && qty > 1) cart.setQty(productId, qty - 1);
+    else cart.remove(productId);
+  }
+
+  /** Enter key, which is also how a USB barcode scanner ends a scan: a barcode adds that product. */
+  function submitSearch() {
+    const code = search.trim();
+    if (!code) return;
+    for (const variant of barcodeVariants(code)) {
+      const product = catalog.byBarcode(variant);
+      if (product) {
+        addProduct(product.id);
+        return setSearch('');
+      }
+    }
+    if (matches.length === 1) {
+      addProduct(matches[0].id);
+      return setSearch('');
+    }
+    showBar(matches.length > 1 ? 'Tap one of the matches below.' : `No product matches “${code}”.`);
   }
 
   function onScan(raw: string) {
     const code = raw.trim();
-    const now = Date.now();
+    const now = clockMs();
     // The camera reports a barcode many times a second while it is in view. Count it once, and only
     // count the same barcode again after it has been out of view for a moment (or use the + button).
     const repeat = code === lastScan.current.code && now - lastScan.current.at < 1200;
@@ -265,6 +321,7 @@ export default function SellScreen() {
     setMethod('cash');
   }
 
+  const peek = peekId ? (catalog.byId(peekId) ?? null) : null;
   const chosenCustomer = customers.find((c) => c.id === customerId);
   const itemCount = round3(lines.reduce((sum, line) => sum + line.qty, 0));
 
@@ -279,35 +336,91 @@ export default function SellScreen() {
           Sell
         </Text>
 
-        {Platform.OS !== 'web' ? (
-          <View style={styles.gap}>
-            <Button
-              title={scanning ? 'Hide scanner' : 'Scan items'}
-              variant="secondary"
-              onPress={() => setScanning((on) => !on)}
+        <View style={styles.searchRow}>
+          <View style={styles.searchBox}>
+            <Ionicons name="search-outline" size={20} color={Colors.grey} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              onSubmitEditing={submitSearch}
+              submitBehavior="submit"
+              returnKeyType="search"
+              placeholder="Search or scan a barcode"
+              placeholderTextColor={Colors.placeholder}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus={Platform.OS === 'web'}
+              accessibilityLabel="Search products or scan a barcode"
+              style={styles.searchInput}
             />
-            {scanning ? (
-              <View>
-                <BarcodeScanner onScan={onScan} height={200} />
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.flash,
-                    { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.amber : '#3a9d5d' },
-                  ]}
-                />
-                {hit ? (
-                  <View pointerEvents="none" style={[styles.hit, hit.ok ? styles.hitOk : styles.hitWarn]}>
-                    <Text style={styles.hitText} numberOfLines={2}>
-                      {hit.text}
-                    </Text>
-                  </View>
-                ) : null}
+            {search ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} style={styles.clearBtn}>
+                <Ionicons name="close-circle" size={20} color={Colors.placeholder} />
+              </Pressable>
+            ) : null}
+          </View>
+          {Platform.OS !== 'web' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={scanning ? 'Hide the scanner' : 'Scan items with the camera'}
+              accessibilityState={{ selected: scanning }}
+              onPress={() => setScanning((on) => !on)}
+              style={[styles.scanBtn, scanning && styles.scanBtnOn]}>
+              <Ionicons name="barcode-outline" size={24} color={scanning ? Colors.white : Colors.espresso} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {Platform.OS !== 'web' && scanning ? (
+          <View>
+            <BarcodeScanner onScan={onScan} height={200} />
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.flash, { opacity: flashOpacity, backgroundColor: hit?.ok === false ? Colors.amber : '#3a9d5d' }]}
+            />
+            {hit ? (
+              <View pointerEvents="none" style={[styles.hit, hit.ok ? styles.hitOk : styles.hitWarn]}>
+                <Text style={styles.hitText} numberOfLines={2}>
+                  {hit.text}
+                </Text>
               </View>
             ) : null}
           </View>
         ) : null}
-        <Notice message={toast} />
+
+        {matches.length > 0 ? (
+          <View style={styles.results}>
+            {matches.map((product) => (
+              <Pressable
+                key={product.id}
+                accessibilityRole="button"
+                accessibilityHint="Hold to check the price without adding"
+                onPress={() => {
+                  addProduct(product.id);
+                  setSearch('');
+                }}
+                onLongPress={() => setPeekId(product.id)}
+                style={styles.resultRow}>
+                <CategoryIcon name={catalog.categoryName(product.category_id)} size={40} />
+                <View style={styles.resultText}>
+                  <Text style={styles.matchName} numberOfLines={1}>
+                    {product.name}
+                  </Text>
+                  <Text style={styles.matchMeta}>
+                    {product.stock}
+                    {unitSuffix(product.unit)} left
+                  </Text>
+                </View>
+                <Text style={styles.resultPrice}>
+                  {moneyShort(product.selling_price, currency)}
+                  {product.unit === 'pc' ? '' : `/${product.unit}`}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : search.trim().length >= 2 ? (
+          <Muted>No product matches. Press Enter to try it as a barcode.</Muted>
+        ) : null}
 
         {sync.pending.length > 0 ? (
           <Card style={styles.pendingCard}>
@@ -335,82 +448,88 @@ export default function SellScreen() {
           </Card>
         ) : null}
 
-        {quickGroups.length > 0 ? (
+        {chipNames.length > 0 ? (
           <View style={styles.gap}>
-            <Text style={styles.quickTitle}>Quick add (items without a barcode)</Text>
-            {quickGroups.length > 1 ? (
+            {chipNames.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {[null, ...quickGroups.map((g) => g.name)].map((name) => (
+                {chipNames.map((name) => (
                   <Pressable
-                    key={name ?? 'all'}
+                    key={name}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: pickedGroup === name }}
+                    accessibilityState={{ selected: pickedChip === name }}
                     onPress={() => setQuickCategory(name)}
-                    style={[styles.chip, pickedGroup === name && styles.chipOn]}>
-                    <Text style={[styles.chipText, pickedGroup === name && styles.chipTextOn]}>{name ?? 'All'}</Text>
+                    style={[styles.chip, pickedChip === name && styles.chipOn]}>
+                    <Text style={[styles.chipText, pickedChip === name && styles.chipTextOn]}>
+                      {name === BEST ? 'Best sellers' : name}
+                    </Text>
                   </Pressable>
                 ))}
               </ScrollView>
             ) : null}
-            {shownGroups.map((group) => (
-              <View key={group.name} style={styles.gap}>
-                {quickGroups.length > 1 ? <Text style={styles.quickGroup}>{group.name}</Text> : null}
-                <View style={styles.quickGrid}>
-              {group.items.map((product) => {
-                const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
-                const out = product.stock <= 0;
-                return (
-                  <Pressable
-                    key={product.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add ${product.name}${inCart ? `, ${inCart} in cart` : ''}`}
-                    disabled={out}
-                    onPress={() => addProduct(product.id)}
-                    style={({ pressed }) => [
-                      styles.quickBtn,
-                      inCart > 0 && styles.quickBtnOn,
-                      out && styles.quickBtnOut,
-                      pressed && styles.quickPressed,
-                    ]}>
-                    <Text style={[styles.quickName, inCart > 0 && styles.quickTextOn]} numberOfLines={2}>
-                      {product.name}
-                    </Text>
-                    <Text style={[styles.quickPrice, inCart > 0 && styles.quickTextOn]}>
-                      {out ? 'Out of stock' : money(product.selling_price, currency)}
-                      {inCart > 0 ? `  ×${inCart}` : ''}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-                </View>
-              </View>
-            ))}
+            <Text style={styles.hint}>Tap to add. Hold a tile to check its price.</Text>
+            <View style={styles.tiles} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
+              {tileWidth > 0
+                ? tileProducts.map((product) => {
+                    const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
+                    const out = product.stock <= 0;
+                    return (
+                      <Pressable
+                        key={product.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Add ${product.name}${inCart ? `, ${inCart} in cart` : ''}`}
+                        accessibilityHint="Hold to check the price without adding"
+                        disabled={out}
+                        onPress={() => addProduct(product.id)}
+                        onLongPress={() => setPeekId(product.id)}
+                        delayLongPress={350}
+                        style={({ pressed }) => [
+                          styles.tile,
+                          { width: tileWidth },
+                          inCart > 0 && styles.tileOn,
+                          out && styles.tileOut,
+                          pressed && styles.tilePressed,
+                        ]}>
+                        <View style={styles.tileMedia}>
+                          {product.image_path ? (
+                            <ProductThumb path={product.image_path} size={tileWidth} />
+                          ) : (
+                            <CategoryIcon name={catalog.categoryName(product.category_id)} size={48} />
+                          )}
+                          {inCart > 0 ? (
+                            <View style={styles.tileBadge}>
+                              <Text style={styles.tileBadgeText}>{inCart}</Text>
+                            </View>
+                          ) : null}
+                          {inCart > 0 ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Take one ${product.name} out of the cart`}
+                              onPress={() => takeOne(product.id)}
+                              hitSlop={6}
+                              style={styles.tileMinus}>
+                              <Ionicons name="remove" size={22} color={Colors.espresso} />
+                            </Pressable>
+                          ) : null}
+                        </View>
+                        <View style={styles.tileText}>
+                          <Text style={styles.tileName} numberOfLines={2}>
+                            {product.name}
+                          </Text>
+                          <Text style={[styles.tilePrice, out && styles.tileOutText]}>
+                            {out
+                              ? 'Out of stock'
+                              : `${moneyShort(product.selling_price, currency)}${product.unit === 'pc' ? '' : `/${product.unit}`}`}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })
+                : null}
+            </View>
           </View>
-        ) : null}
-
-        <Field
-          label="Search products"
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Type a name or barcode"
-        />
-        {matches.map((product) => (
-          <Pressable
-            key={product.id}
-            accessibilityRole="button"
-            onPress={() => {
-              addProduct(product.id);
-              setSearch('');
-            }}
-            style={styles.match}>
-            <Text style={styles.matchName}>{product.name}</Text>
-            <Text style={styles.matchMeta}>
-              {money(product.selling_price, currency)}
-              {product.unit === 'pc' ? '' : ` per ${product.unit}`} · {product.stock}
-              {unitSuffix(product.unit)} left
-            </Text>
-          </Pressable>
-        ))}
+        ) : (
+          <Muted>Products without a barcode appear here as tiles. Search or scan to sell the rest.</Muted>
+        )}
 
         <Card>
           <Heading>Cart</Heading>
@@ -591,6 +710,69 @@ export default function SellScreen() {
           <ErrorText message={error} />
         )}
       </ScrollView>
+
+      {bar ? (
+        <View pointerEvents="box-none" style={styles.barWrap}>
+          <View style={styles.bar} accessibilityLiveRegion="polite">
+            <Text style={styles.barText} numberOfLines={2}>
+              {bar.text}
+            </Text>
+            {bar.undo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Undo"
+                onPress={() => {
+                  bar.undo?.();
+                  setBar(null);
+                }}
+                style={styles.barUndo}>
+                <Text style={styles.barUndoText}>Undo</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      <Modal visible={peek !== null} transparent animationType="fade" onRequestClose={() => setPeekId(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setPeekId(null)} accessibilityLabel="Close price check">
+          <Pressable style={styles.peekCard} onPress={() => {}} accessible={false}>
+            {peek ? (
+              <>
+                <View style={styles.peekHead}>
+                  {peek.image_path ? (
+                    <ProductThumb path={peek.image_path} size={56} />
+                  ) : (
+                    <CategoryIcon name={catalog.categoryName(peek.category_id)} size={56} />
+                  )}
+                  <View style={styles.resultText}>
+                    <Text style={styles.peekName}>{peek.name}</Text>
+                    <Text style={styles.matchMeta}>
+                      {[catalog.categoryName(peek.category_id), peek.barcode].filter(Boolean).join(' · ') || 'No category or barcode'}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.peekPrice}>
+                  {moneyShort(peek.selling_price, currency)}
+                  {peek.unit === 'pc' ? '' : ` per ${peek.unit}`}
+                </Text>
+                <Text style={[styles.peekStock, stockState(peek) !== 'ok' && styles.peekStockLow]}>
+                  {peek.stock <= 0 ? 'Out of stock' : `${peek.stock}${unitSuffix(peek.unit)} in stock`}
+                  {peek.stock > 0 && stockState(peek) === 'low' ? ' (running low)' : ''}
+                </Text>
+                <Button
+                  title="Add to cart"
+                  disabled={peek.stock <= 0}
+                  onPress={() => {
+                    addProduct(peek.id);
+                    setPeekId(null);
+                  }}
+                />
+                <Button title="Close" variant="secondary" onPress={() => setPeekId(null)} />
+              </>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -659,39 +841,108 @@ const styles = StyleSheet.create({
   hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
-  quickTitle: { fontSize: 15, fontWeight: '700', color: Colors.mocha },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  quickBtn: {
-    flexGrow: 1,
-    flexBasis: 140,
-    maxWidth: 220,
-    minHeight: 64,
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.gold,
-    backgroundColor: Colors.white,
-    justifyContent: 'space-between',
-  },
-  quickBtnOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
-  quickBtnOut: { opacity: 0.45 },
-  quickPressed: { opacity: 0.7 },
-  quickName: { fontSize: 15, fontWeight: '600', color: Colors.espresso },
-  quickPrice: { fontSize: 14, fontWeight: '700', color: Colors.ink },
-  quickTextOn: { color: Colors.white },
-  quickGroup: { fontSize: 13, fontWeight: '700', color: Colors.grey, textTransform: 'uppercase', letterSpacing: 0.5 },
   pendingCard: { borderWidth: 2, borderColor: Colors.amber, gap: 10 },
   pendingError: { color: Colors.danger, fontSize: 14 },
   review: { borderWidth: 2, borderColor: Colors.terracotta, gap: 10 },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.mocha,
-    borderBottomWidth: 3,
-    borderBottomColor: Colors.gold,
-    alignSelf: 'flex-start',
-    paddingBottom: 4,
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.4, color: Colors.espresso },
+  searchRow: { flexDirection: 'row', gap: 8 },
+  searchBox: {
+    flex: 1,
+    minHeight: Layout.minTapTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
   },
+  searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  clearBtn: { padding: 4 },
+  scanBtn: {
+    width: Layout.minTapTarget,
+    height: Layout.minTapTarget,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanBtnOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  results: { backgroundColor: Colors.white, borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
+  resultRow: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.gold,
+  },
+  resultText: { flex: 1 },
+  resultPrice: { fontSize: 16, fontWeight: '700', color: Colors.ink },
+  hint: { fontSize: 13, color: Colors.grey },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },
+  tile: { borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white, overflow: 'hidden' },
+  tileOn: { borderColor: Colors.terracotta, borderWidth: 2 },
+  tileOut: { opacity: 0.5 },
+  tilePressed: { opacity: 0.75 },
+  tileMedia: { height: MEDIA_HEIGHT, backgroundColor: Colors.cream, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  tileBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    minWidth: 26,
+    height: 26,
+    paddingHorizontal: 6,
+    borderRadius: 13,
+    backgroundColor: Colors.mocha,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileBadgeText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
+  tileMinus: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileText: { paddingHorizontal: 8, paddingVertical: 6, gap: 2, minHeight: 62 },
+  tileName: { fontSize: 13, lineHeight: 17, fontWeight: '500', color: Colors.espresso },
+  tilePrice: { fontSize: 15, fontWeight: '800', color: Colors.ink },
+  tileOutText: { fontSize: 13, fontWeight: '600', color: Colors.danger },
+  barWrap: { position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' },
+  bar: {
+    minHeight: 48,
+    maxWidth: 520,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 16,
+    paddingRight: 4,
+    borderRadius: 14,
+    backgroundColor: Colors.mocha,
+  },
+  barText: { flex: 1, color: Colors.white, fontSize: 15 },
+  barUndo: { minHeight: 44, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  barUndoText: { color: Colors.white, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(28, 25, 23, 0.5)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  peekCard: { width: '100%', maxWidth: 380, backgroundColor: Colors.white, borderRadius: 20, padding: 20, gap: 12 },
+  peekHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  peekName: { fontSize: 18, fontWeight: '700', color: Colors.espresso },
+  peekPrice: { fontSize: 32, fontWeight: '800', color: Colors.ink },
+  peekStock: { fontSize: 15, color: Colors.grey },
+  peekStockLow: { color: Colors.amberText, fontWeight: '600' },
   match: {
     minHeight: Layout.minTapTarget,
     backgroundColor: Colors.white,
