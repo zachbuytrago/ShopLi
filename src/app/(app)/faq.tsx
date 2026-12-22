@@ -37,6 +37,10 @@ export default function FaqScreen() {
           ],
         },
         {
+          heading: 'How do I clean up messy product names?',
+          body: ['On a computer, open Import and export and use Tidy names. It shows the old and the new name side by side. Change or untick any of them, then save. Old receipts keep the name they were sold with.'],
+        },
+        {
           heading: 'What if someone forgets their password?',
           body: ['On the login screen, tap Forgot password? and type your email. ShopLi emails you a code. Type it with a new password and you are back in.'],
         },

@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
+import { TidyNames } from '@/components/tidy-names';
 import { Button, Card, ErrorText, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
@@ -362,6 +363,8 @@ export default function DataScreen() {
           ) : null}
         </Card>
       )}
+
+      <TidyNames />
 
       <Columns weights={[2, 3]}>
         <Card>

@@ -1,3 +1,5 @@
+import { tidyName } from '@/lib/tidy-name';
+
 export type FoodInfo = {
   /** A ready-to-use product name such as "Nescafé Classic 50g" */
   name: string;
@@ -53,7 +55,7 @@ export async function lookupOpenFoodFacts(barcode: string): Promise<FoodInfo | n
       .filter(Boolean)
       .join(' ');
     return {
-      name,
+      name: tidyName(name).name, // the database repeats sizes and adds long descriptions
       brand,
       quantity,
       imageUrl: product.image_front_url ?? product.image_front_small_url ?? null,
