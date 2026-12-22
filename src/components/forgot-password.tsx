@@ -9,8 +9,14 @@ import { createResetClient, supabase } from '@/lib/supabase';
 
 const SEND_AGAIN_AFTER_S = 60; // Supabase refuses a second email to the same address sooner than this
 
-function explain(error: unknown): string {
-  if (isAuthRetryableFetchError(error)) return 'No connection. Check your signal and try again.';
+function explain(error: unknown, sending = false): string {
+  // Supabase uses this one error for "no signal" (status 0) and for its own failures (status 500 and up).
+  if (isAuthRetryableFetchError(error)) {
+    if (!error.status) return 'No connection. Check your signal and try again.';
+    return sending
+      ? 'The code could not be emailed. The store email in Supabase may not be set up right. Ask the owner.'
+      : 'ShopLi had a problem on its side. Wait a minute, then try again.';
+  }
   const code = isAuthApiError(error) ? error.code : undefined;
   if (code === 'otp_expired') return 'That code is wrong or too old. Check the newest email, or send a new code.';
   if (code === 'same_password') return 'That is already your password. Choose a different one, or go back and log in.';
@@ -46,7 +52,7 @@ export function ForgotPassword({ startEmail, onBack }: { startEmail: string; onB
     setBusy('send');
     const { error: sendError } = await client.auth.resetPasswordForEmail(address);
     setBusy(null);
-    if (sendError) return setError(explain(sendError));
+    if (sendError) return setError(explain(sendError, true));
     verified.current = false;
     setCode('');
     setSentTo(address);
