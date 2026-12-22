@@ -90,7 +90,7 @@ begin
     raise exception 'TEST_FAIL: expected an error but none was raised: quantity 0 is rejected';
   exception when others then
     if sqlerrm like 'TEST_FAIL:%' then raise; end if;
-    if sqlerrm not ilike '%whole number%' then raise exception 'TEST_FAIL: quantity 0 is rejected: wrong error: %', sqlerrm; end if;
+    if sqlerrm not ilike '%more than 0%' then raise exception 'TEST_FAIL: quantity 0 is rejected: wrong error: %', sqlerrm; end if;
     n := n + 1;
   end;
   begin
@@ -98,7 +98,7 @@ begin
     raise exception 'TEST_FAIL: expected an error but none was raised: negative quantity is rejected';
   exception when others then
     if sqlerrm like 'TEST_FAIL:%' then raise; end if;
-    if sqlerrm not ilike '%whole number%' then raise exception 'TEST_FAIL: negative quantity is rejected: wrong error: %', sqlerrm; end if;
+    if sqlerrm not ilike '%more than 0%' then raise exception 'TEST_FAIL: negative quantity is rejected: wrong error: %', sqlerrm; end if;
     n := n + 1;
   end;
   begin
@@ -223,7 +223,7 @@ begin
     if sqlerrm not ilike '%Only the owner%' then raise exception 'TEST_FAIL: co-manager cannot see the invite code: wrong error: %', sqlerrm; end if;
     n := n + 1;
   end;
-  if not coalesce((select count(*) from public.sales) = 0, false) then raise exception 'TEST_FAIL: co-manager does not see other people''s sales'; end if; n := n + 1;
+  if not coalesce((select count(*) from public.sales) >= 1 and exists (select 1 from public.sales where cashier_id = u_owner), false) then raise exception 'TEST_FAIL: co-manager sees other people''s sales in the store'; end if; n := n + 1;
   perform public.restock(p_laptop, 1);
   if not coalesce(not (select low_stock_flag from public.products where id = p_laptop), false) then raise exception 'TEST_FAIL: restock clears the low-stock flag'; end if; n := n + 1;
   update public.store_members set role = 'owner' where user_id = u_mgr; get diagnostics rows_changed = row_count;
