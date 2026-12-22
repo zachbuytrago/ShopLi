@@ -56,6 +56,13 @@ export const supabase = createClient<Database>(url, publishableKey, {
   },
 });
 
+/** A separate connection for resetting a password. It is never saved and does not log the app in. */
+export function createResetClient() {
+  return createClient<Database>(url!, publishableKey!, {
+    auth: { storageKey: 'shopli.reset', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 // Refresh tokens only while the app is in the foreground (phones only; register once).
 if (Platform.OS !== 'web') {
   AppState.addEventListener('change', (state) => {

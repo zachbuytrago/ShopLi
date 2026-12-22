@@ -37,6 +37,10 @@ export default function FaqScreen() {
           ],
         },
         {
+          heading: 'What if someone forgets their password?',
+          body: ['On the login screen, tap Forgot password? and type your email. ShopLi emails you a code. Type it with a new password and you are back in.'],
+        },
+        {
           heading: 'How do I add a cashier?',
           body: ['The owner shares the 6-digit invite code from More. The cashier signs up, chooses Join a store and enters the code.'],
         },

@@ -1,10 +1,11 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { AuthShell } from '@/components/auth-shell';
-import { Button, Card, ErrorText, Field } from '@/components/ui';
-import { Colors } from '@/constants/theme';
+import { ForgotPassword } from '@/components/forgot-password';
+import { Button, Card, ErrorText, Field, Notice } from '@/components/ui';
+import { Colors, Layout } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 
 export default function Login() {
@@ -12,6 +13,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   async function submit() {
     if (!email.trim() || !password) {
@@ -27,6 +30,20 @@ export default function Login() {
     setBusy(false);
     if (signInError) setError(signInError.message);
     // On success the session listener moves you on to the right screen.
+  }
+
+  if (forgot) {
+    return (
+      <ForgotPassword
+        startEmail={email}
+        onBack={(message) => {
+          setForgot(false);
+          setPassword('');
+          setError(null);
+          setNotice(message ?? null);
+        }}
+      />
+    );
   }
 
   return (
@@ -50,8 +67,12 @@ export default function Login() {
           onSubmitEditing={submit}
         />
         <ErrorText message={error} />
+        <Notice message={notice} />
         <Button title="Log in" onPress={submit} loading={busy} />
       </Card>
+      <Pressable accessibilityRole="button" onPress={() => setForgot(true)} style={styles.forgot}>
+        <Text style={styles.forgotText}>Forgot password?</Text>
+      </Pressable>
       <Link href="/signup" style={styles.link}>
         New here? Create an account
       </Link>
@@ -60,5 +81,7 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
+  forgot: { minHeight: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
+  forgotText: { color: Colors.terracotta, fontSize: 16, fontWeight: '600' },
   link: { color: Colors.terracotta, fontSize: 16, fontWeight: '600', textAlign: 'center', padding: 12 },
 });
