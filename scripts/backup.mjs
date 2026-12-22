@@ -39,7 +39,7 @@ if (signInError) throw new Error(`Sign-in failed: ${signInError.message}`);
 
 // Listed column by column where the database hides some (invite_code, next_receipt_no).
 const TABLES = [
-  ['stores', 'id, name, tagline, address, phone, tax_rate, receipt_footer, currency, time_zone, allow_cashier_utang, created_at', ['id']],
+  ['stores', 'id, name, tagline, address, phone, tax_rate, receipt_footer, currency, time_zone, allow_cashier_utang, count_stock, created_at', ['id']],
   ['store_members', 'store_id, user_id, role, joined_at', ['store_id', 'user_id']],
   ['profiles', '*', ['id']],
   ['categories', '*', ['id']],
@@ -52,7 +52,7 @@ const TABLES = [
   ['stock_history', '*', ['id']],
 ];
 
-const day = new Date().toISOString().slice(0, 10);
+const day = new Date().toLocaleDateString('en-CA'); // this computer's date, as YYYY-MM-DD
 const dir = `backups/${day}`;
 await mkdir(dir, { recursive: true });
 
@@ -70,4 +70,5 @@ for (const [table, columns, order] of TABLES) {
   console.log(`${table}: ${rows.length} rows`);
 }
 console.log(`\nSaved to ${dir}/. Copy that folder somewhere safe (a USB drive or cloud drive), not into git.`);
-await supabase.auth.signOut();
+// 'local' ends only this login. Without it, the owner's phone would be logged out too.
+await supabase.auth.signOut({ scope: 'local' });
