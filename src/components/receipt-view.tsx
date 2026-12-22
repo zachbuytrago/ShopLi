@@ -58,7 +58,7 @@ function whenText(iso: string, timeZone: string) {
  */
 export function ReceiptView({ id, panel, onVoided }: { id: string | undefined; panel?: boolean; onVoided?: (id: string) => void }) {
   const router = useRouter();
-  const { active, session } = useAuth();
+  const { active, userId } = useAuth();
   const catalog = useCatalog();
   const [sale, setSale] = useState<Sale | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -125,7 +125,7 @@ export function ReceiptView({ id, panel, onVoided }: { id: string | undefined; p
 
   const label = receiptLabel(sale.receipt_no);
   // Owner and co-managers can void any sale; a cashier only their own (the database also allows 15 minutes only).
-  const canVoid = !sale.voided_at && (active.role !== 'cashier' || sale.cashier_id === session?.user.id);
+  const canVoid = !sale.voided_at && (active.role !== 'cashier' || sale.cashier_id === userId);
 
   async function voidSale() {
     if (!sale) return;

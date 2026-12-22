@@ -8,13 +8,13 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 export default function FeedbackScreen() {
-  const { session } = useAuth();
+  const { userId } = useAuth();
   const [rating, setRating] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  if (!session) return null;
+  if (!userId) return null;
 
   async function send() {
     setError(null);
@@ -23,7 +23,7 @@ export default function FeedbackScreen() {
     setBusy(true);
     const { error: err } = await supabase
       .from('feedback')
-      .insert({ user_id: session!.user.id, rating, message: message.trim() || null });
+      .insert({ user_id: userId!, rating, message: message.trim() || null });
     setBusy(false);
     if (err) return setError(err.message);
     setRating(0);

@@ -17,10 +17,13 @@ import { supabase } from '@/lib/supabase';
 
 const RETRY_EVERY_MS = 30_000;
 
-/** True for "no signal" style failures (as opposed to the database saying no). */
-export function isNetworkError(error: { message?: string; code?: string } | null | undefined): boolean {
-  if (!error) return false;
-  return !error.code && /fetch|network|Failed to|timed? ?out|abort/i.test(error.message ?? '');
+/**
+ * True when the database gave no clear answer: no signal (0), a server that is down (500 and up), or a
+ * login that still has to be refreshed (401). The sale may or may not be recorded, so send the same sale
+ * reference again: the database never records one reference twice. Any other error means it said no.
+ */
+export function isUnclear(status: number): boolean {
+  return status === 0 || status === 401 || status >= 500;
 }
 
 /** A random reference made on the phone, so the database can recognise the same sale if it arrives twice. */
@@ -47,7 +50,8 @@ const SyncContext = createContext<SyncState | null>(null);
 
 // Keeps sales made without a signal and uploads them when the connection is back.
 export function SalesSyncProvider({ children }: { children: ReactNode }) {
-  const { active } = useAuth();
+  const { active, session } = useAuth();
+  const signedIn = session !== null; // false while the app is open from the copy on this phone
   const catalog = useCatalog();
   const storeId = active?.store.id;
   const [pending, setPending] = useState<PendingSale[]>([]);
@@ -60,13 +64,13 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
   }, [storeId]);
 
   const flush = useCallback(async () => {
-    if (!storeId || !offlineAvailable || running.current) return;
+    if (!storeId || !signedIn || !offlineAvailable || running.current) return;
     running.current = true;
     setSyncing(true);
     try {
       const waiting = (await listPending(storeId)).filter((sale) => sale.status === 'pending');
       for (const sale of waiting) {
-        const { error } = await supabase.rpc('checkout', {
+        const { error, status } = await supabase.rpc('checkout', {
           p_store_id: sale.storeId,
           p_items: sale.items,
           p_discount: sale.discount,
@@ -74,11 +78,12 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
           p_amount_tendered: sale.method === 'cash' ? sale.tendered : sale.total,
           p_customer_id: sale.customerId ?? undefined,
           p_client_ref: sale.clientRef,
+          p_sold_at: sale.createdAt, // keeps the time of the sale and the prices charged (unit_price in items)
         });
         if (!error) {
           await removePending(sale.clientRef);
-        } else if (isNetworkError(error)) {
-          break; // still no signal; try again later
+        } else if (isUnclear(status)) {
+          break; // no clear answer; try again later
         } else {
           await markFailed(sale.clientRef, error.message);
         }
@@ -88,11 +93,11 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
       setSyncing(false);
       await reload();
     }
-  }, [storeId, reload]);
+  }, [storeId, signedIn, reload]);
 
   useEffect(() => {
     if (!offlineAvailable) return;
-    const first = setTimeout(() => flush(), 0);
+    const first = setTimeout(() => (signedIn ? flush() : reload()), 0);
     const timer = setInterval(() => flush(), RETRY_EVERY_MS);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') flush();
@@ -102,7 +107,7 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       sub.remove();
     };
-  }, [flush]);
+  }, [flush, reload, signedIn]);
 
   const enqueue = useCallback(
     async (sale: Omit<PendingSale, 'status' | 'error'>) => {

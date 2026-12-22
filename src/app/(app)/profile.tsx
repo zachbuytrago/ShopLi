@@ -6,12 +6,12 @@ import { ROLE_LABEL, useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 export default function ProfileScreen() {
-  const { session, displayName, active, refresh } = useAuth();
+  const { session, userId, displayName, active, refresh } = useAuth();
   const [name, setName] = useState(displayName ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  if (!session) return null;
+  if (!userId) return null;
 
   async function save() {
     setError(null);
@@ -21,7 +21,7 @@ export default function ProfileScreen() {
     const { error: err } = await supabase
       .from('profiles')
       .update({ display_name: name.trim() })
-      .eq('id', session!.user.id);
+      .eq('id', userId!);
     setBusy(false);
     if (err) return setError(err.message);
     await refresh();
@@ -39,7 +39,7 @@ export default function ProfileScreen() {
       </Card>
       <Card>
         <Muted>Email</Muted>
-        <Muted>{session.user.email ?? '—'}</Muted>
+        <Muted>{session?.user.email ?? '—'}</Muted>
         {active ? (
           <>
             <Muted>Role in {active.store.name}</Muted>

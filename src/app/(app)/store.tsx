@@ -17,7 +17,7 @@ const ROLES: Role[] = ['owner', 'co_manager', 'cashier'];
 
 // Store settings and who works here. Owner only (the database enforces it too).
 export default function StoreScreen() {
-  const { active, session, refresh } = useAuth();
+  const { active, userId, refresh } = useAuth();
   const catalog = useCatalog();
   const [details, setDetails] = useState<Details | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -59,7 +59,7 @@ export default function StoreScreen() {
     };
   }, [storeId, loadMembers]);
 
-  if (!active || !session) return null;
+  if (!active || !userId) return null;
   if (active.role !== 'owner') {
     return (
       <Screen title="Store">
@@ -144,7 +144,7 @@ export default function StoreScreen() {
       <Card>
         <Heading>People</Heading>
         {members.map((m) => {
-          const me = m.user_id === session.user.id;
+          const me = m.user_id === userId;
           return (
             <View key={m.user_id} style={styles.member}>
               <Text style={styles.name}>

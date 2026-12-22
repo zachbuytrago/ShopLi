@@ -4,12 +4,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { NoConnection } from '@/components/no-connection';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
-  const { ready, session, active } = useAuth();
+  const { ready, userId, active, loadFailed } = useAuth();
   const show = ready && fontsReady;
 
   useEffect(() => {
@@ -18,8 +19,11 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 
   if (!show) return null; // the splash screen stays up until we know who is signed in and the heading font is in
 
-  const signedIn = session !== null;
+  const signedIn = userId !== null;
   const hasStore = active !== null;
+
+  // Signed in, but we could not find out which stores: that is a lost connection, not a new account.
+  if (signedIn && !hasStore && loadFailed) return <NoConnection />;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

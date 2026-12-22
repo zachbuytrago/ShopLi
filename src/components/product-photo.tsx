@@ -42,7 +42,8 @@ export function ProductThumb({
       </View>
     );
   }
-  return <Image source={{ uri: url }} style={box} contentFit="cover" cachePolicy="memory-disk" recyclingKey={path} />;
+  // The link changes every hour but the photo does not, so the phone remembers it by its file name.
+  return <Image source={{ uri: url, cacheKey: path }} style={box} contentFit="cover" cachePolicy="memory-disk" recyclingKey={path} />;
 }
 
 type Props = {

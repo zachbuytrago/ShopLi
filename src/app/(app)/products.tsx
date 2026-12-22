@@ -32,7 +32,7 @@ const PAGE_SIZE = 20;
 
 export default function ProductsScreen() {
   const router = useRouter();
-  const { active, session } = useAuth();
+  const { active, userId } = useAuth();
   const catalog = useCatalog();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<Status>('all');
@@ -83,7 +83,7 @@ export default function ProductsScreen() {
     });
   }, [catalog, query, status, categoryId]);
 
-  if (!active || !session) return null;
+  if (!active || !userId) return null;
 
   const statuses = (canManage ? ['low', 'out', 'archived'] : ['low', 'out']) as Exclude<Status, 'all'>[];
   const currency = active.store.currency;
@@ -196,7 +196,7 @@ export default function ProductsScreen() {
               updatedByName={catalog.memberName(item.updated_by)}
               currency={currency}
               canManage={canManage}
-              myUserId={session.user.id}
+              myUserId={userId}
               onChange={catalog.applyLocal}
               onEdit={(product) => router.navigate({ pathname: '/product-form', params: { id: product.id } })}
             />

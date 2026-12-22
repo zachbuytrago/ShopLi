@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money } from '@/lib/format';
 import { stockState } from '@/lib/product';
-import { dayKey, fetchSales, lastDays, profitOf, type SaleRow } from '@/lib/stats';
+import { dayKey, fetchSales, lastDays, noCostNote, profitSummary, type SaleRow } from '@/lib/stats';
 
 const RANGES = [7, 30, 90] as const;
 
@@ -55,12 +55,10 @@ export default function AnalyticsScreen() {
     const perHour = new Array<number>(24).fill(0);
     const hourOf = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: zone });
     let revenue = 0;
-    let profit = 0;
     let items = 0;
     for (const sale of inRange) {
       const cents = Math.round(sale.total * 100);
       revenue += cents;
-      profit += Math.round(profitOf(sale) * 100);
       const key = dayKey(sale.created_at, zone);
       perDay.set(key, (perDay.get(key) ?? 0) + cents);
       const hour = Number(hourOf.format(new Date(sale.created_at))) % 24;
@@ -77,7 +75,7 @@ export default function AnalyticsScreen() {
     }
     return {
       revenue: revenue / 100,
-      profit: profit / 100,
+      ...profitSummary(inRange),
       orders: inRange.length,
       items,
       average: inRange.length ? revenue / inRange.length / 100 : 0,
@@ -127,7 +125,10 @@ export default function AnalyticsScreen() {
             <Tile label="Items sold" value={String(summary.items)} />
             <Tile label="Average order" value={money(summary.average, currency)} />
           </View>
-          <Muted>Profit is sales minus the cost price saved on each item when it was sold, minus discounts.</Muted>
+          <Muted>
+            Profit is sales minus the cost price saved on each item when it was sold, minus discounts.
+            {summary.noCost > 0 ? ` ${noCostNote(summary.noCost, currency)}` : ''}
+          </Muted>
 
           <Card>
             <Heading>Daily sales</Heading>

@@ -1,3 +1,4 @@
+import { money } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { PaymentMethod } from '@/lib/pricing';
 
@@ -59,9 +60,27 @@ export async function fetchSales(storeId: string, sinceIso: string): Promise<Sal
 
 const cents = (n: number) => Math.round(n * 100);
 
-/** Estimated profit: item sales minus what those items cost. Discounts are subtracted too. */
-export function profitOf(sale: SaleRow): number {
-  const cost = sale.sale_items.reduce((sum, item) => sum + cents(item.unit_cost) * item.quantity, 0);
-  const items = sale.sale_items.reduce((sum, item) => sum + cents(item.line_total), 0);
-  return (items - cost - cents(sale.discount)) / 100;
+/**
+ * Estimated profit: sales minus what the items cost, minus discounts. Items sold without a cost price are left
+ * out, because counting them would make the whole price look like profit. `noCost` is how much was left out.
+ */
+export function profitSummary(sales: SaleRow[]): { profit: number; noCost: number } {
+  let profit = 0;
+  let noCost = 0;
+  for (const sale of sales) {
+    const total = sale.sale_items.reduce((sum, item) => sum + cents(item.line_total), 0);
+    const costed = sale.sale_items.filter((item) => item.unit_cost > 0);
+    const revenue = costed.reduce((sum, item) => sum + cents(item.line_total), 0);
+    const cost = costed.reduce((sum, item) => sum + cents(item.unit_cost) * item.quantity, 0);
+    // A discount is on the whole sale, so each part carries its share of it.
+    const discount = total > 0 ? (cents(sale.discount) * revenue) / total : 0;
+    profit += revenue - cost - discount;
+    noCost += total - revenue - (cents(sale.discount) - discount);
+  }
+  return { profit: Math.round(profit) / 100, noCost: Math.round(noCost) / 100 };
+}
+
+/** The line shown next to a profit that leaves some sales out. */
+export function noCostNote(noCost: number, currency: string): string {
+  return `Profit leaves out ${money(noCost, currency)} of sales with no cost price yet.`;
 }

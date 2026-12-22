@@ -21,12 +21,12 @@ type Result =
 // One scanner: point it at a barcode to see the price. Unknown barcodes offer Quick Add.
 export default function ScanScreen() {
   const router = useRouter();
-  const { active, session } = useAuth();
+  const { active, userId } = useAuth();
   const catalog = useCatalog();
   const [result, setResult] = useState<Result | null>(null);
   const [typed, setTyped] = useState('');
 
-  if (!active || !session) return null;
+  if (!active || !userId) return null;
   const canManage = active.role !== 'cashier';
 
   async function handleCode(raw: string) {
@@ -88,7 +88,7 @@ export default function ScanScreen() {
               updatedByName={catalog.memberName(shownProduct.updated_by)}
               currency={active.store.currency}
               canManage={canManage}
-              myUserId={session.user.id}
+              myUserId={userId}
               onChange={catalog.applyLocal}
               onEdit={(product) => router.navigate({ pathname: '/product-form', params: { id: product.id } })}
             />

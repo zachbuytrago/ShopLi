@@ -8,7 +8,7 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney, timeAgo } from '@/lib/format';
-import { receiptLabel } from '@/lib/pricing';
+import { receiptLabel, type PaymentMethod } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
 
 type Customer = { id: string; name: string; phone: string | null; notes: string | null; credit_balance: number };
@@ -20,6 +20,7 @@ type Entry = {
   sale_id: string | null;
   recorded_by: string | null;
   created_at: string;
+  payment_method: PaymentMethod | null;
   sales: { receipt_no: number } | null;
 };
 
@@ -34,6 +35,7 @@ export default function CustomerScreen() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', notes: '' });
   const [payText, setPayText] = useState('');
+  const [payMethod, setPayMethod] = useState<'cash' | 'ewallet'>('cash');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export default function CustomerScreen() {
         .maybeSingle(),
       supabase
         .from('customer_tab_entries')
-        .select('id, amount, sale_id, recorded_by, created_at, sales(receipt_no)')
+        .select('id, amount, sale_id, recorded_by, created_at, payment_method, sales(receipt_no)')
         .eq('customer_id', id)
         .order('created_at', { ascending: false })
         .limit(500),
@@ -96,11 +98,13 @@ export default function CustomerScreen() {
     const { error: err } = await supabase.rpc('record_tab_payment', {
       p_customer_id: customer!.id,
       p_amount: amount,
+      p_payment_method: payMethod,
     });
     setBusy(false);
     if (err) return setError(err.message);
     setPayText('');
-    setNotice(`Recorded a payment of ${money(amount, currency)}.`);
+    setPayMethod('cash');
+    setNotice(`Recorded a ${payMethod === 'cash' ? 'cash' : 'GCash'} payment of ${money(amount, currency)}.`);
     load();
   }
 
@@ -184,6 +188,20 @@ export default function CustomerScreen() {
               keyboardType="decimal-pad"
               placeholder="0.00"
             />
+            <View style={styles.methods}>
+              {(['cash', 'ewallet'] as const).map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: payMethod === option }}
+                  onPress={() => setPayMethod(option)}
+                  style={[styles.method, payMethod === option && styles.methodOn]}>
+                  <Text style={[styles.methodText, payMethod === option && styles.methodTextOn]}>
+                    {option === 'cash' ? 'Cash' : 'GCash'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
             <Button title="Record payment" onPress={() => pay()} loading={busy} />
             <Button
               title={`Paid in full (${money(customer.credit_balance, currency)})`}
@@ -212,7 +230,11 @@ export default function CustomerScreen() {
                   <Text style={styles.body}>
                     {isCharge
                       ? `Utang${entry.sales ? ` · ${receiptLabel(entry.sales.receipt_no)}` : ''}`
-                      : 'Payment'}
+                      : entry.sale_id
+                        ? 'Voided sale'
+                        : entry.payment_method === 'ewallet'
+                          ? 'Payment · GCash'
+                          : 'Payment · Cash'}
                   </Text>
                   <Text style={styles.meta}>
                     {timeAgo(entry.created_at)}
@@ -258,6 +280,20 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.gold,
   },
+  methods: { flexDirection: 'row', gap: 8 },
+  method: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  methodOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
+  methodText: { fontSize: 15, fontWeight: '600', color: Colors.mocha },
+  methodTextOn: { color: Colors.white },
   amount: { fontSize: 15, fontWeight: '700', color: Colors.ink },
   paid: { color: '#2f7d4a' },
 });
