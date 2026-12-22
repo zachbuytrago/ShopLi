@@ -29,12 +29,13 @@ import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
+import { loadList, saveList } from '@/lib/catalog-cache';
 import { currencySymbol, money, moneyShort, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
 import { stockState } from '@/lib/product';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
-import { isNetworkError, newClientRef, useSalesSync } from '@/lib/sync-sales';
+import { isUnclear, newClientRef, useSalesSync } from '@/lib/sync-sales';
 
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
 type CheckoutResult = { sale_id: string };
@@ -46,6 +47,11 @@ const MEDIA_HEIGHT = 84;
 
 // The time in ms. Kept outside the component because event handlers may read the clock but rendering may not.
 const clockMs = () => Date.now();
+
+/** How long to wait for the server before a phone keeps the sale for later. Safe, because a sale has one reference. */
+const ANSWER_WITHIN_MS = 10_000;
+const noAnswer = { data: null, error: null, status: 0 };
+const giveUp = () => new Promise<typeof noAnswer>((resolve) => setTimeout(() => resolve(noAnswer), ANSWER_WITHIN_MS));
 
 /** Room at the bottom of the screen for the collapsed cart bar, so nothing hides behind it. */
 const CART_BAR_SPACE = 88;
@@ -64,7 +70,7 @@ function quickCash(total: number): number[] {
 // The counter: scan or search to fill the cart, pick how they pay, charge. The database does the real checkout.
 export default function SellScreen() {
   const router = useRouter();
-  const { active } = useAuth();
+  const { active, session } = useAuth();
   const catalog = useCatalog();
   const cart = useCart();
   const sync = useSalesSync();
@@ -92,6 +98,10 @@ export default function SellScreen() {
   const [customerSearch, setCustomerSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The reference of the sale being rung up. It stays the same until that sale is finished, so a second tap
+  // on Charge can never record it twice. `sent` is the sale we got no clear answer about.
+  const saleRef = useRef<string | null>(null);
+  const unclear = useRef<{ sent: string } | null>(null);
   const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
   const storeId = active?.store.id;
@@ -102,13 +112,21 @@ export default function SellScreen() {
   useEffect(() => {
     if (method !== 'utang' || !storeId) return;
     let cancelled = false;
+    let fresh = false;
+    // The list saved on this phone first, so utang works without a signal, then the live one.
+    loadList<Customer>('customers', storeId).then((saved) => {
+      if (!cancelled && !fresh && saved.length > 0) setCustomers(saved);
+    });
     supabase
       .from('customers')
       .select('id, name, phone, credit_balance')
       .eq('store_id', storeId)
       .order('name')
       .then(({ data }) => {
-        if (!cancelled) setCustomers((data ?? []) as Customer[]);
+        if (!data) return; // no signal: keep the saved list
+        fresh = true;
+        if (!cancelled) setCustomers(data);
+        saveList('customers', storeId, data);
       });
     return () => {
       cancelled = true;
@@ -302,52 +320,111 @@ export default function SellScreen() {
   async function charge() {
     setError(null);
     if (!validate()) return;
+    const soldAt = new Date(clockMs()).toISOString();
+    const items = lines.map((line) => ({ product_id: line.product.id, quantity: line.qty, unit_price: line.price }));
+    const discount = discountValue ?? 0;
+    const paid = method === 'cash' ? (tendered ?? 0) : totals.total;
+    const buyer = method === 'utang' ? customerId : null;
+    const thisSale = JSON.stringify([items.map((item) => [item.product_id, item.quantity]), discount, method, buyer]);
     setBusy(true);
-    // The reference lets the database recognise this sale if it is ever sent twice (a lost reply, a retry).
-    const clientRef = newClientRef();
-    const items = lines.map((line) => ({ product_id: line.product.id, quantity: line.qty }));
-    const { data, error: rpcError } = await supabase.rpc('checkout', {
-      p_store_id: storeId!,
-      p_items: items,
-      p_discount: discountValue ?? 0,
-      p_payment_method: method,
-      p_amount_tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
-      p_customer_id: method === 'utang' ? (customerId ?? undefined) : undefined,
-      p_client_ref: clientRef,
-    });
-    setBusy(false);
-    if (rpcError || !data) {
-      if (isNetworkError(rpcError)) {
-        if (!sync.available) {
-          return setError('No connection. Selling on the website needs the internet. Try again when you are back online.');
-        }
-        // No signal: keep the sale on this phone and upload it automatically later.
-        await sync.enqueue({
-          clientRef,
-          storeId: storeId!,
-          createdAt: new Date().toISOString(),
-          items,
-          discount: discountValue ?? 0,
-          method,
-          tendered: method === 'cash' ? (tendered ?? 0) : totals.total,
-          customerId: method === 'utang' ? customerId : null,
-          total: totals.total,
-          itemCount,
-        });
-        finishSale();
-        return flash('No signal. The sale is saved on this phone and will upload by itself.');
+
+    // The last tap got no clear answer: find out what happened to it before sending anything.
+    if (unclear.current && saleRef.current) {
+      const { data: earlier, error: checkError } = await supabase
+        .from('sales')
+        .select('id')
+        .eq('store_id', storeId!)
+        .eq('client_ref', saleRef.current)
+        .maybeSingle();
+      if (checkError) {
+        setBusy(false);
+        return setError('Still no connection, so ShopLi cannot check the last sale. Try again in a moment.');
       }
-      return setError(rpcError?.message || 'The sale did not go through. Nothing was charged.');
+      const same = unclear.current.sent === thisSale;
+      unclear.current = null;
+      if (earlier) {
+        setBusy(false);
+        saleRef.current = null;
+        catalog.sync(); // the stock that sale took
+        if (!same) {
+          return setError(
+            'The sale before this one did go through, and the cart has changed since. See it in Receipts, then take out anything already paid before you charge.',
+          );
+        }
+        resetSale();
+        router.navigate({ pathname: '/receipt', params: { id: earlier.id } });
+        return flash('That sale had already gone through. It was not charged twice.');
+      }
     }
-    const result = data as unknown as CheckoutResult;
+
+    const clientRef = (saleRef.current ??= newClientRef());
+    // Opened without a signal and not signed in again yet: straight to the waiting list.
+    const send = async () =>
+      supabase.rpc('checkout', {
+        p_store_id: storeId!,
+        p_items: items,
+        p_discount: discount,
+        p_payment_method: method,
+        p_amount_tendered: paid,
+        p_customer_id: buyer ?? undefined,
+        p_client_ref: clientRef,
+      });
+    const {
+      data,
+      error: rpcError,
+      status,
+    } = !session ? noAnswer : sync.available ? await Promise.race([send(), giveUp()]) : await send();
+    if (data) {
+      setBusy(false);
+      finishSale();
+      router.navigate({ pathname: '/receipt', params: { id: (data as unknown as CheckoutResult).sale_id } });
+      return;
+    }
+    if (rpcError && !isUnclear(status)) {
+      setBusy(false);
+      return setError(rpcError.message || 'The sale did not go through. Nothing was charged.');
+    }
+    if (!sync.available) {
+      setBusy(false);
+      unclear.current = { sent: thisSale };
+      return setError(
+        'No answer from the server, so this sale may or may not be saved. Tap Charge again when you are online: ShopLi checks first and never records it twice.',
+      );
+    }
+    // Phone: keep the sale and upload it later under the same reference, in case it did arrive.
+    try {
+      await sync.enqueue({
+        clientRef,
+        storeId: storeId!,
+        createdAt: soldAt,
+        items,
+        discount,
+        method,
+        tendered: paid,
+        customerId: buyer,
+        total: totals.total,
+        itemCount,
+      });
+    } catch {
+      setBusy(false);
+      return setError('The sale could not be saved on this phone. Write it down and try again.');
+    }
+    setBusy(false);
     finishSale();
-    router.navigate({ pathname: '/receipt', params: { id: result.sale_id } });
+    flash('No signal. The sale is saved on this phone and will upload by itself.');
   }
 
   /** After a sale (sent or saved for later): show the new stock at once, and start a fresh cart. */
   function finishSale() {
     // Realtime confirms the stock a moment later (do not touch modified_at)
     for (const line of lines) catalog.applyLocal({ ...line.product, stock: round3(line.product.stock - line.qty) });
+    resetSale();
+  }
+
+  /** Empties the counter for the next customer. */
+  function resetSale() {
+    saleRef.current = null;
+    unclear.current = null;
     cart.clear();
     setSheetOpen(false);
     setDiscountText('');

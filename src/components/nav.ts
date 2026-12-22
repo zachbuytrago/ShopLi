@@ -32,7 +32,7 @@ export const WEB_NAV: NavItem[] = [
   { href: '/buy-list', label: 'What to buy', icon: 'list-outline', roles: MANAGERS },
   { href: '/cash-count', label: 'Cash count', icon: 'cash-outline', roles: MANAGERS },
   { href: '/history', label: 'History', icon: 'time-outline', roles: MANAGERS },
-  { href: '/receipts', label: 'Receipts', icon: 'receipt-outline', roles: ['owner'] },
+  { href: '/receipts', label: 'Receipts', icon: 'receipt-outline', roles: MANAGERS },
   { href: '/analytics', label: 'Analytics', icon: 'stats-chart-outline', roles: ['owner'] },
   { href: '/store', label: 'Store', icon: 'storefront-outline', roles: ['owner'] },
 ];

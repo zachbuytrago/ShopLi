@@ -64,6 +64,31 @@ export async function setLastSync(storeId: string, iso: string): Promise<void> {
   );
 }
 
+/** Small lists the counter needs without a signal, such as customers and categories. */
+export async function loadList<T>(name: string, storeId: string): Promise<T[]> {
+  try {
+    const row = await (await db()).getFirstAsync<{ value: string }>(
+      'SELECT value FROM meta WHERE key = ?',
+      `${name}:${storeId}`,
+    );
+    return row ? (JSON.parse(row.value) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveList<T>(name: string, storeId: string, items: T[]): Promise<void> {
+  try {
+    await (await db()).runAsync(
+      'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+      `${name}:${storeId}`,
+      JSON.stringify(items),
+    );
+  } catch {
+    // the live list still works; there is just no copy for later
+  }
+}
+
 /** Forget everything on this phone (used when someone logs out). */
 export async function clearCache(): Promise<void> {
   const database = await db();

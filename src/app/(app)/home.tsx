@@ -14,7 +14,7 @@ import { kvGet, kvSet } from '@/lib/kv';
 import { useWide } from '@/lib/layout';
 import { receiptLabel } from '@/lib/pricing';
 import { stockState } from '@/lib/product';
-import { dayKey, fetchSales, profitOf, type SaleRow } from '@/lib/stats';
+import { dayKey, fetchSales, noCostNote, profitSummary, type SaleRow } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 
 // Today at a glance. Owners also see profit; everyone sees only the sales the database lets them see.
@@ -98,7 +98,7 @@ export default function HomeScreen() {
   const currency = active.store.currency;
   const isOwner = active.role === 'owner';
   const revenue = todays.reduce((sum, s) => sum + Math.round(s.total * 100), 0) / 100;
-  const profit = todays.reduce((sum, s) => sum + Math.round(profitOf(s) * 100), 0) / 100;
+  const { profit, noCost } = profitSummary(todays);
   const flagged = catalog.products.filter((p) => p.low_stock_flag).length;
 
   // Backups run on the computer (npm run backup), so the reminder lives on the computer's dashboard only.
@@ -121,7 +121,7 @@ export default function HomeScreen() {
             <Heading>Time for a backup</Heading>
             <Muted>
               {lastBackup ? `Your last backup was ${timeAgo(new Date(lastBackup).toISOString())}.` : 'No backup recorded yet.'} On
-              this computer, open a terminal in the ShopLi folder and run npm run backup. It saves your products, sales and
+              this computer, open a terminal in the ShopLi folder and run npm run backup. It asks for your email and password, then saves your products, sales and
               customers to the backups folder.
             </Muted>
           </View>
@@ -135,6 +135,7 @@ export default function HomeScreen() {
         <Tile label="Products" value={String(catalog.products.length)} />
         <Tile label="Low or flagged" value={`${lowItems.length}${flagged ? ` (${flagged} flagged)` : ''}`} />
       </View>
+      {isOwner && noCost > 0 ? <Muted>{noCostNote(noCost, currency)} Fill it in under Inventory, No cost.</Muted> : null}
 
       <Columns>
         {lowItems.length === 0 && wide ? (

@@ -13,6 +13,8 @@ import { AppState, Platform } from 'react-native';
 import {
   getLastSync,
   loadCachedProducts,
+  loadList,
+  saveList,
   saveProducts,
   setLastSync,
 } from '@/lib/catalog-cache';
@@ -109,13 +111,20 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
     });
     sync();
 
+    let freshCategories = false;
+    loadList<CategoryRow>('categories', storeId).then((saved) => {
+      if (!cancelled && !freshCategories && saved.length > 0) setCategories(saved);
+    });
     supabase
       .from('categories')
       .select('id, name')
       .eq('store_id', storeId)
       .order('name')
       .then(({ data }) => {
-        if (!cancelled) setCategories(data ?? []);
+        if (!data) return; // no signal: keep the saved list
+        freshCategories = true;
+        if (!cancelled) setCategories(data);
+        saveList('categories', storeId, data);
       });
 
     supabase

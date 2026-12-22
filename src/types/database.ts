@@ -47,6 +47,7 @@ export type Database = {
           created_at: string
           customer_id: string
           id: string
+          payment_method: Database["public"]["Enums"]["payment_method"] | null
           recorded_by: string | null
           sale_id: string | null
           store_id: string
@@ -57,6 +58,7 @@ export type Database = {
           created_at?: string
           customer_id: string
           id?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
           recorded_by?: string | null
           sale_id?: string | null
           store_id: string
@@ -66,6 +68,7 @@ export type Database = {
           created_at?: string
           customer_id?: string
           id?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
           recorded_by?: string | null
           sale_id?: string | null
           store_id?: string
@@ -397,6 +400,7 @@ export type Database = {
           subtotal: number
           tax: number
           total: number
+          uploaded_at: string | null
           voided_at: string | null
           voided_by: string | null
         }
@@ -416,6 +420,7 @@ export type Database = {
           subtotal: number
           tax?: number
           total: number
+          uploaded_at?: string | null
           voided_at?: string | null
           voided_by?: string | null
         }
@@ -434,6 +439,7 @@ export type Database = {
           subtotal?: number
           tax?: number
           total?: number
+          uploaded_at?: string | null
           voided_at?: string | null
           voided_by?: string | null
         }
@@ -619,6 +625,7 @@ export type Database = {
           p_discount?: number
           p_items: Json
           p_payment_method?: Database["public"]["Enums"]["payment_method"]
+          p_sold_at?: string
           p_store_id: string
         }
         Returns: Json
@@ -630,7 +637,11 @@ export type Database = {
       get_invite_code: { Args: { p_store_id: string }; Returns: string }
       join_store: { Args: { p_code: string }; Returns: string }
       record_tab_payment: {
-        Args: { p_amount: number; p_customer_id: string }
+        Args: {
+          p_amount: number
+          p_customer_id: string
+          p_payment_method?: Database["public"]["Enums"]["payment_method"]
+        }
         Returns: number
       }
       regenerate_invite_code: { Args: { p_store_id: string }; Returns: string }

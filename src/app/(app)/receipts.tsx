@@ -69,7 +69,7 @@ function timeLabel(iso: string): string {
   return new Date(iso).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-// Past sales, newest first, a page at a time. The database already limits cashiers to their own sales; the owner sees all.
+// Past sales, newest first, a page at a time. The database already limits cashiers to their own sales; the owner and co-managers see all.
 export default function ReceiptsScreen() {
   const router = useRouter();
   const { active } = useAuth();

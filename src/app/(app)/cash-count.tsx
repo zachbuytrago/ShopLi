@@ -8,16 +8,20 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { money, parseMoney } from '@/lib/format';
 import { shareText } from '@/lib/share';
-import { dayKey, fetchSales, profitOf } from '@/lib/stats';
+import { dayKey, fetchSales, noCostNote, profitSummary } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
+import { useSalesSync } from '@/lib/sync-sales';
 
 type Today = {
   cashSales: number;
   cashCount: number;
-  tabPayments: number;
+  /** utang paid back in cash (goes in the drawer) and by GCash (does not) */
+  tabCash: number;
+  tabGcash: number;
   sales: number;
   total: number;
   profit: number;
+  noCost: number;
   byMethod: Record<string, number>;
   top: { name: string; qty: number }[];
   day: string;
@@ -28,6 +32,7 @@ const cents = (n: number) => Math.round(n * 100);
 // End of day: compare the cash in the drawer with what today's sales say it should be.
 export default function CashCountScreen() {
   const { active } = useAuth();
+  const { pending } = useSalesSync();
   const [today, setToday] = useState<Today | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [floatText, setFloatText] = useState('');
@@ -46,13 +51,15 @@ export default function CashCountScreen() {
         const sales = (await fetchSales(storeId, since)).filter((s) => dayKey(s.created_at, zone) === todayKey);
         const { data: entries, error: err } = await supabase
           .from('customer_tab_entries')
-          .select('amount, created_at')
+          .select('amount, created_at, payment_method')
           .eq('store_id', storeId)
           .is('sale_id', null) // payments on the tab, not utang sales or voids
           .lt('amount', 0)
           .gte('created_at', since);
         if (err) throw err;
         const paid = (entries ?? []).filter((e) => dayKey(e.created_at, zone) === todayKey);
+        const paidBy = (gcash: boolean) =>
+          paid.filter((e) => (e.payment_method === 'ewallet') === gcash).reduce((sum, e) => sum - cents(e.amount), 0) / 100;
         if (cancelled) return;
         const cash = sales.filter((s) => s.payment_method === 'cash');
         const byMethod: Record<string, number> = {};
@@ -66,13 +73,14 @@ export default function CashCountScreen() {
           }
         }
         setToday({
-          profit: sales.reduce((sum, s) => sum + cents(profitOf(s)), 0) / 100,
+          ...profitSummary(sales),
           byMethod: Object.fromEntries(Object.entries(byMethod).map(([k, v]) => [k, v / 100])),
           top: [...perItem.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
           day: todayKey,
           cashSales: cash.reduce((sum, s) => sum + cents(s.total), 0) / 100,
           cashCount: cash.length,
-          tabPayments: paid.reduce((sum, e) => sum - cents(e.amount), 0) / 100,
+          tabCash: paidBy(false),
+          tabGcash: paidBy(true),
           sales: sales.length,
           total: sales.reduce((sum, s) => sum + cents(s.total), 0) / 100,
         });
@@ -98,7 +106,7 @@ export default function CashCountScreen() {
   const currency = active.store.currency;
   const float = floatText.trim() === '' ? 0 : parseMoney(floatText);
   const counted = countedText.trim() === '' ? null : parseMoney(countedText);
-  const expected = today && float !== null ? Math.round((float + today.cashSales + today.tabPayments) * 100) / 100 : null;
+  const expected = today && float !== null ? Math.round((float + today.cashSales + today.tabCash) * 100) / 100 : null;
   const diff = expected !== null && counted !== null ? Math.round((counted - expected) * 100) / 100 : null;
 
   async function shareSummary() {
@@ -108,9 +116,10 @@ export default function CashCountScreen() {
       `${active!.store.name}: summary for ${today.day}`,
       '',
       `Sales: ${money(today.total, currency)} (${today.sales} sale${today.sales === 1 ? '' : 's'})`,
-      ...(active!.role === 'owner' ? [`Est. profit: ${money(today.profit, currency)}`] : []),
+      ...(active!.role === 'owner' ? [`Est. profit: ${money(today.profit, currency)}`, ...(today.noCost > 0 ? [`  (${noCostNote(today.noCost, currency)})`] : [])] : []),
       ...Object.entries(today.byMethod).map(([m, v]) => `  ${label[m] ?? m}: ${money(v, currency)}`),
-      `Utang payments received: ${money(today.tabPayments, currency)}`,
+      `Utang paid in cash: ${money(today.tabCash, currency)}`,
+      ...(today.tabGcash > 0 ? [`Utang paid by GCash: ${money(today.tabGcash, currency)}`] : []),
     ];
     if (expected !== null) lines.push(`Drawer should have: ${money(expected, currency)}`);
     if (counted !== null && diff !== null) {
@@ -129,6 +138,11 @@ export default function CashCountScreen() {
   return (
     <Screen title="Cash count" width="list">
       <ErrorText message={error} />
+      {pending.length > 0 ? (
+        <ErrorText
+          message={`${pending.length} sale${pending.length === 1 ? ' is' : 's are'} still waiting to upload from this phone, so the total below is not complete yet.`}
+        />
+      ) : null}
       <Columns>
         <>
       {today ? (
@@ -136,7 +150,8 @@ export default function CashCountScreen() {
           <Heading>Today so far</Heading>
           <Line label={`${today.sales} sale${today.sales === 1 ? '' : 's'} in total`} value={money(today.total, currency)} />
           <Line label={`Cash sales (${today.cashCount})`} value={money(today.cashSales, currency)} />
-          <Line label="Utang payments received" value={money(today.tabPayments, currency)} />
+          <Line label="Utang paid in cash" value={money(today.tabCash, currency)} />
+          {today.tabGcash > 0 ? <Line label="Utang paid by GCash (not in the drawer)" value={money(today.tabGcash, currency)} /> : null}
           <Muted>Voided sales are left out. Card, e-wallet and utang sales never go into the drawer.</Muted>
         </Card>
       ) : error ? null : (

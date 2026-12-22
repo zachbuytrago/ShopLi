@@ -7,7 +7,8 @@ export type PendingSale = {
   clientRef: string;
   storeId: string;
   createdAt: string;
-  items: { product_id: string; quantity: number }[];
+  /** unit_price is what the customer was charged (missing on sales queued by an older version of the app) */
+  items: { product_id: string; quantity: number; unit_price?: number }[];
   discount: number;
   method: 'cash' | 'ewallet' | 'card' | 'utang';
   tendered: number;

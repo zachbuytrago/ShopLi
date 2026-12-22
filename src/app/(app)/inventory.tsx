@@ -25,6 +25,7 @@ export default function InventoryScreen() {
   const scrollRef = useRef<ScrollHandle>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
+  const [noCost, setNoCost] = useState(false); // only products whose cost price is still empty
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const [page, setPage] = useState(0);
   const [restocking, setRestocking] = useState<ProductRow | null>(null);
@@ -36,6 +37,7 @@ export default function InventoryScreen() {
     const filtered = catalog.products.filter(
       (p) =>
         (!category || p.category_id === category) &&
+        (!noCost || p.cost_price <= 0) &&
         (!q || p.name.toLowerCase().includes(q) || (p.barcode ?? '').includes(q)),
     );
     return filtered.sort((a, b) => {
@@ -44,7 +46,7 @@ export default function InventoryScreen() {
       const cmp = typeof x === 'string' ? x.localeCompare(y as string) : Number(x) - Number(y);
       return cmp * sort.dir;
     });
-  }, [catalog.products, query, category, sort]);
+  }, [catalog.products, query, category, noCost, sort]);
 
   if (!active) return null;
   if (active.role === 'cashier') {
@@ -82,10 +84,11 @@ export default function InventoryScreen() {
         </View>
       </View>
       <View style={styles.chips}>
-        <Chip label="All" on={!category} onPress={() => { setCategory(null); setPage(0); }} />
+        <Chip label="All" on={!category && !noCost} onPress={() => { setCategory(null); setNoCost(false); setPage(0); }} />
         {catalog.categories.map((c) => (
           <Chip key={c.id} label={c.name} on={category === c.id} onPress={() => { setCategory(c.id); setPage(0); }} />
         ))}
+        <Chip label={`No cost (${catalog.products.filter((p) => p.cost_price <= 0).length})`} on={noCost} onPress={() => { setNoCost((on) => !on); setPage(0); }} />
       </View>
       <ErrorText message={error} />
       <Notice message={message} />

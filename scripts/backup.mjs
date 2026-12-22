@@ -1,18 +1,37 @@
 // Saves a copy of your store's data as JSON files in backups/<date>/ (kept out of git on purpose).
 //
-//   PowerShell:  $env:BACKUP_EMAIL="you@example.com"; $env:BACKUP_PASSWORD="your password"; npm run backup
+//   npm run backup      (it asks for your email and password; the password stays hidden while you type)
 //
-// Sign in as the OWNER: the owner is the only one who can see every sale. The password is read from the
-// environment for this one run and is never written to a file.
+// Sign in as the OWNER: the owner is the only one who can see every sale. The password is used for
+// this one run and is never written to a file. BACKUP_EMAIL and BACKUP_PASSWORD also work, for a scheduled run.
 import { createClient } from '@supabase/supabase-js';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const email = process.env.BACKUP_EMAIL;
-const password = process.env.BACKUP_PASSWORD;
 if (!url || !key) throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see .env).');
-if (!email || !password) throw new Error('Set BACKUP_EMAIL and BACKUP_PASSWORD for this run (see the comment at the top).');
+
+let hidden = false;
+const screen = new Writable({
+  write(chunk, _encoding, done) {
+    if (!hidden) process.stdout.write(chunk);
+    done();
+  },
+});
+const prompt = createInterface({ input: process.stdin, output: screen, terminal: process.stdin.isTTY });
+const email = process.env.BACKUP_EMAIL || (await prompt.question('Owner email: ')).trim();
+let password = process.env.BACKUP_PASSWORD;
+if (!password) {
+  process.stdout.write('Password (hidden): ');
+  hidden = true;
+  password = await prompt.question('');
+  hidden = false;
+  process.stdout.write('\n');
+}
+prompt.close();
+if (!email || !password) throw new Error('The backup needs your email and password.');
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
