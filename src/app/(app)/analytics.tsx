@@ -5,10 +5,10 @@ import { BarChart } from '@/components/bar-chart';
 import { Screen } from '@/components/screen';
 import { Card, ErrorText, Heading, Muted } from '@/components/ui';
 import { Colors, Layout } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money } from '@/lib/format';
-import { stockState } from '@/lib/product';
+import { byUrgency, stockState } from '@/lib/product';
 import { dayKey, fetchSales, lastDays, noCostNote, profitSummary, type SaleRow } from '@/lib/stats';
 
 const RANGES = [7, 30, 90] as const;
@@ -16,6 +16,7 @@ const RANGES = [7, 30, 90] as const;
 // Owner-only: sales, estimated profit, top products, categories and a restock list.
 export default function AnalyticsScreen() {
   const { active } = useAuth();
+  const counting = useCountStock();
   const catalog = useCatalog();
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const [sales, setSales] = useState<SaleRow[] | null>(null);
@@ -95,7 +96,7 @@ export default function AnalyticsScreen() {
     );
   }
   const currency = active.store.currency;
-  const restock = catalog.products.filter((p) => stockState(p) !== 'ok').sort((a, b) => a.stock - b.stock).slice(0, 12);
+  const restock = catalog.products.filter((p) => stockState(p, counting) !== 'ok').sort(byUrgency(counting)).slice(0, 12);
   const label = (key: string) =>
     new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}T00:00:00Z`));
 
@@ -180,7 +181,9 @@ export default function AnalyticsScreen() {
         {restock.map((p) => (
           <View key={p.id} style={styles.line}>
             <Text style={styles.name}>{p.name}</Text>
-            <Text style={[styles.value, p.stock <= 0 && styles.out]}>{p.stock <= 0 ? 'Out' : `${p.stock} left`}</Text>
+            {counting ? (
+              <Text style={[styles.value, p.stock <= 0 && styles.out]}>{p.stock <= 0 ? 'Out' : `${p.stock} left`}</Text>
+            ) : null}
           </View>
         ))}
       </Card>

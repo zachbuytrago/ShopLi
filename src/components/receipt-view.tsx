@@ -24,6 +24,7 @@ type Sale = {
   created_at: string;
   customer_id: string | null;
   voided_at: string | null;
+  stock_counted: boolean;
 };
 type Item = {
   id: string;
@@ -77,7 +78,7 @@ export function ReceiptView({ id, panel, onVoided }: { id: string | undefined; p
         supabase
           .from('sales')
           .select(
-            'id, receipt_no, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_due, created_at, customer_id, voided_at',
+            'id, receipt_no, cashier_id, subtotal, discount, tax, total, payment_method, amount_tendered, change_due, created_at, customer_id, voided_at, stock_counted',
           )
           .eq('id', id)
           .eq('store_id', storeId)
@@ -137,7 +138,8 @@ export function ReceiptView({ id, panel, onVoided }: { id: string | undefined; p
       return setVoidError(rpcError.message || 'The sale could not be voided. Check your connection.');
     }
     // Show the stock back on the shelf right away; Realtime confirms it a moment later.
-    for (const item of items) {
+    // A sale made while Count stock was off never took any stock, so it gives none back.
+    for (const item of sale.stock_counted ? items : []) {
       const product = catalog.byId(item.product_id);
       if (product) catalog.applyLocal({ ...product, stock: product.stock + item.quantity });
     }

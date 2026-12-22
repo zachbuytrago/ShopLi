@@ -396,6 +396,7 @@ export type Database = {
           id: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           receipt_no: number
+          stock_counted: boolean
           store_id: string
           subtotal: number
           tax: number
@@ -416,6 +417,7 @@ export type Database = {
           id?: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           receipt_no: number
+          stock_counted?: boolean
           store_id: string
           subtotal: number
           tax?: number
@@ -435,6 +437,7 @@ export type Database = {
           id?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           receipt_no?: number
+          stock_counted?: boolean
           store_id?: string
           subtotal?: number
           tax?: number
@@ -562,6 +565,7 @@ export type Database = {
           address: string | null
           allow_cashier_utang: boolean
           banner_path: string | null
+          count_stock: boolean
           created_at: string
           currency: string
           id: string
@@ -580,6 +584,7 @@ export type Database = {
           address?: string | null
           allow_cashier_utang?: boolean
           banner_path?: string | null
+          count_stock?: boolean
           created_at?: string
           currency?: string
           id?: string
@@ -597,6 +602,7 @@ export type Database = {
           address?: string | null
           allow_cashier_utang?: boolean
           banner_path?: string | null
+          count_stock?: boolean
           created_at?: string
           currency?: string
           id?: string

@@ -25,7 +25,7 @@ import { PaymentTiles } from '@/components/payment-tiles';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCart } from '@/lib/cart';
 import { useCatalog } from '@/lib/catalog';
@@ -35,6 +35,7 @@ import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing'
 import { stockState } from '@/lib/product';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
+import type { ProductRow } from '@/lib/types';
 import { isUnclear, newClientRef, useSalesSync } from '@/lib/sync-sales';
 
 type Customer = { id: string; name: string; phone: string | null; credit_balance: number };
@@ -71,6 +72,9 @@ function quickCash(total: number): number[] {
 export default function SellScreen() {
   const router = useRouter();
   const { active, session } = useAuth();
+  const counting = useCountStock();
+  /** The most of a product one sale can hold: what is in stock, or no limit when stock is not counted. */
+  const maxQty = (product: ProductRow) => (counting ? product.stock : Infinity);
   const catalog = useCatalog();
   const cart = useCart();
   const sync = useSalesSync();
@@ -250,9 +254,9 @@ export default function SellScreen() {
     const product = catalog.byId(productId);
     if (!product) return;
     const warn = (text: string) => (fromScanner ? signal(text, false) : showBar(text));
-    if (product.stock <= 0) return warn(`${product.name} is out of stock`);
+    if (maxQty(product) <= 0) return warn(`${product.name} is out of stock`);
     const before = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
-    const result = cart.add(product.id, product.stock);
+    const result = cart.add(product.id, maxQty(product));
     if (result !== 'added') return warn(`Only ${product.stock}${unitSuffix(product.unit)} of ${product.name} in stock`);
     const text = `${product.name} · ${round3(before + 1)}${unitSuffix(product.unit)} in cart`;
     bumpTotal();
@@ -417,7 +421,9 @@ export default function SellScreen() {
   /** After a sale (sent or saved for later): show the new stock at once, and start a fresh cart. */
   function finishSale() {
     // Realtime confirms the stock a moment later (do not touch modified_at)
-    for (const line of lines) catalog.applyLocal({ ...line.product, stock: round3(line.product.stock - line.qty) });
+    if (counting) {
+      for (const line of lines) catalog.applyLocal({ ...line.product, stock: round3(line.product.stock - line.qty) });
+    }
     resetSale();
   }
 
@@ -519,7 +525,7 @@ export default function SellScreen() {
                             accessibilityRole="button"
                             accessibilityLabel={`One more ${product.name}`}
                             onPress={() => {
-                              if (cart.add(product.id, product.stock) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
+                              if (cart.add(product.id, maxQty(product)) === 'at-limit') setError(`Only ${product.stock} ${product.name} in stock.`);
                             }}
                             style={styles.stepBtn}>
                             <Ionicons name="add" size={22} color={Colors.mocha} />
@@ -531,7 +537,7 @@ export default function SellScreen() {
                             name={product.name}
                             qty={qty}
                             unit={product.unit}
-                            max={product.stock}
+                            max={maxQty(product)}
                             onChange={(next) => cart.setQty(product.id, next)}
                           />
                           <Pressable
@@ -739,8 +745,9 @@ export default function SellScreen() {
                     {product.name}
                   </Text>
                   <Text style={styles.matchMeta}>
-                    {product.stock}
-                    {unitSuffix(product.unit)} left
+                    {counting
+                      ? `${product.stock}${unitSuffix(product.unit)} left`
+                      : (catalog.categoryName(product.category_id) ?? 'No category')}
                   </Text>
                 </View>
                 <Text style={styles.resultPrice}>
@@ -797,7 +804,7 @@ export default function SellScreen() {
               {tileWidth > 0
                 ? tileProducts.map((product) => {
                     const inCart = cart.lines.find((line) => line.productId === product.id)?.qty ?? 0;
-                    const out = product.stock <= 0;
+                    const out = maxQty(product) <= 0;
                     return (
                       <ScaleTile
                         key={product.id}
@@ -954,13 +961,17 @@ export default function SellScreen() {
                   {moneyShort(peek.selling_price, currency)}
                   {peek.unit === 'pc' ? '' : ` per ${peek.unit}`}
                 </Text>
-                <Text style={[styles.peekStock, stockState(peek) !== 'ok' && styles.peekStockLow]}>
-                  {peek.stock <= 0 ? 'Out of stock' : `${peek.stock}${unitSuffix(peek.unit)} in stock`}
-                  {peek.stock > 0 && stockState(peek) === 'low' ? ' (running low)' : ''}
-                </Text>
+                {counting ? (
+                  <Text style={[styles.peekStock, stockState(peek, counting) !== 'ok' && styles.peekStockLow]}>
+                    {peek.stock <= 0 ? 'Out of stock' : `${peek.stock}${unitSuffix(peek.unit)} in stock`}
+                    {peek.stock > 0 && stockState(peek, counting) === 'low' ? ' (running low)' : ''}
+                  </Text>
+                ) : peek.low_stock_flag ? (
+                  <Text style={[styles.peekStock, styles.peekStockLow]}>Flagged low</Text>
+                ) : null}
                 <Button
                   title="Add to cart"
-                  disabled={peek.stock <= 0}
+                  disabled={maxQty(peek) <= 0}
                   onPress={() => {
                     addProduct(peek.id);
                     setPeekId(null);

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { Screen, type ScrollHandle } from '@/components/screen';
 import { Button, ErrorText, Field, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money, parseMoney, parseQuantity, unitSuffix } from '@/lib/format';
 import { useWide } from '@/lib/layout';
@@ -20,15 +20,19 @@ const PAGE = 25;
 // Spreadsheet-style table for the computer. Each cell saves on its own (Enter or leaving the cell).
 export default function InventoryScreen() {
   const { active } = useAuth();
+  const counting = useCountStock();
   const catalog = useCatalog();
   const wide = useWide();
   const scrollRef = useRef<ScrollHandle>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [noCost, setNoCost] = useState(false); // only products whose cost price is still empty
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const [chosenSort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const sortKey = !counting && chosenSort.key === 'stock' ? 'name' : chosenSort.key; // that column is hidden
+  const sortDir = chosenSort.dir;
   const [page, setPage] = useState(0);
-  const [restocking, setRestocking] = useState<ProductRow | null>(null);
+  const [chosenRestock, setRestocking] = useState<ProductRow | null>(null);
+  const restocking = counting ? chosenRestock : null;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,12 +45,12 @@ export default function InventoryScreen() {
         (!q || p.name.toLowerCase().includes(q) || (p.barcode ?? '').includes(q)),
     );
     return filtered.sort((a, b) => {
-      const x = a[sort.key];
-      const y = b[sort.key];
+      const x = a[sortKey];
+      const y = b[sortKey];
       const cmp = typeof x === 'string' ? x.localeCompare(y as string) : Number(x) - Number(y);
-      return cmp * sort.dir;
+      return cmp * sortDir;
     });
-  }, [catalog.products, query, category, noCost, sort]);
+  }, [catalog.products, query, category, noCost, sortKey, sortDir]);
 
   if (!active) return null;
   if (active.role === 'cashier') {
@@ -62,7 +66,7 @@ export default function InventoryScreen() {
   const visible = rows.slice(safePage * PAGE, safePage * PAGE + PAGE);
 
   function header(key: SortKey, label: string, style?: object) {
-    const on = sort.key === key;
+    const on = sortKey === key;
     return (
       <Pressable
         accessibilityRole="button"
@@ -70,7 +74,7 @@ export default function InventoryScreen() {
         style={style}>
         <Text style={styles.th}>
           {label}
-          {on ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+          {on ? (sortDir === 1 ? ' ▲' : ' ▼') : ''}
         </Text>
       </Pressable>
     );
@@ -107,22 +111,23 @@ export default function InventoryScreen() {
 
       <View style={wide ? styles.split : null}>
         <ScrollView horizontal style={wide ? styles.splitMain : null} contentContainerStyle={styles.tableScroll}>
-          <View style={styles.table}>
+          <View style={[styles.table, !counting && styles.tableNarrow]}>
             <View style={styles.headRow}>
               {header('name', 'Product', styles.cName)}
               <Text style={[styles.th, styles.cCat]}>Category</Text>
               {header('selling_price', 'Price', styles.cNum)}
               {header('cost_price', 'Cost', styles.cNum)}
-              {header('stock', 'Stock', styles.cNum)}
+              {counting ? header('stock', 'Stock', styles.cNum) : null}
               <Text style={[styles.th, styles.cUnit]}>Sold by</Text>
-              <Text style={[styles.th, styles.cLow]}>Low at</Text>
+              {counting ? <Text style={[styles.th, styles.cLow]}>Low at</Text> : null}
               <Text style={[styles.th, styles.cStatus]}>Status</Text>
-              <Text style={[styles.th, styles.cAct]}> </Text>
+              {counting ? <Text style={[styles.th, styles.cAct]}> </Text> : null}
             </View>
             {visible.map((p, i) => (
               <Row
                 key={p.id}
                 product={p}
+                counting={counting}
                 striped={i % 2 === 1}
                 restocking={restocking?.id === p.id}
                 categoryName={catalog.categoryName(p.category_id)}
@@ -179,6 +184,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 
 type RowProps = {
   product: ProductRow;
+  counting: boolean;
   striped: boolean;
   restocking: boolean;
   categoryName: string | null;
@@ -188,8 +194,8 @@ type RowProps = {
   onRestock: () => void;
 };
 
-function Row({ product, striped, restocking, categoryName, currency, onSaved, onError, onRestock }: RowProps) {
-  const state = stockState(product);
+function Row({ product, counting, striped, restocking, categoryName, currency, onSaved, onError, onRestock }: RowProps) {
+  const state = stockState(product, counting);
   return (
     <View style={[styles.row, striped && styles.striped, state !== 'ok' && styles.lowRow, restocking && styles.restockingRow]}>
       <Text style={[styles.cell, styles.cName]} numberOfLines={1}>
@@ -200,22 +206,30 @@ function Row({ product, striped, restocking, categoryName, currency, onSaved, on
       </Text>
       <PriceCell product={product} type="selling" currency={currency} onSaved={onSaved} onError={onError} />
       <PriceCell product={product} type="cost" currency={currency} onSaved={onSaved} onError={onError} />
-      <StockCell product={product} onSaved={onSaved} onError={onError} />
+      {counting ? <StockCell product={product} onSaved={onSaved} onError={onError} /> : null}
       <Text style={[styles.cell, styles.cUnit, styles.muted]}>{UNIT_NAME[product.unit] ?? product.unit}</Text>
-      <Text style={[styles.cell, styles.cLow, styles.muted]}>
-        {product.low_stock_level}
-        {unitSuffix(product.unit)}
-      </Text>
-      <View style={styles.cStatus}>
-        <Text style={[styles.badge, state === 'low' && styles.badgeLow, state === 'out' && styles.badgeOut]}>
-          {state === 'out' ? 'Out of stock' : state === 'low' ? 'Low stock' : 'In stock'}
+      {counting ? (
+        <Text style={[styles.cell, styles.cLow, styles.muted]}>
+          {product.low_stock_level}
+          {unitSuffix(product.unit)}
         </Text>
+      ) : null}
+      <View style={styles.cStatus}>
+        {counting ? (
+          <Text style={[styles.badge, state === 'low' && styles.badgeLow, state === 'out' && styles.badgeOut]}>
+            {state === 'out' ? 'Out of stock' : state === 'low' ? 'Low stock' : 'In stock'}
+          </Text>
+        ) : state === 'low' ? (
+          <Text style={[styles.badge, styles.badgeLow]}>Flagged</Text>
+        ) : null}
       </View>
-      <View style={styles.cAct}>
-        <Pressable accessibilityRole="button" onPress={onRestock} style={styles.restockBtn}>
-          <Text style={styles.restockText}>Restock</Text>
-        </Pressable>
-      </View>
+      {counting ? (
+        <View style={styles.cAct}>
+          <Pressable accessibilityRole="button" onPress={onRestock} style={styles.restockBtn}>
+            <Text style={styles.restockText}>Restock</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -410,6 +424,7 @@ const styles = StyleSheet.create({
   splitMain: { flex: 1, minWidth: 0 },
   splitSide: { width: 280 },
   table: { flexGrow: 1, minWidth: 880, backgroundColor: Colors.white, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, overflow: 'hidden' },
+  tableNarrow: { minWidth: 640 },
   headRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.mocha, paddingHorizontal: 8, minHeight: 44 },
   th: { color: Colors.cream, fontWeight: '700', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.gold },

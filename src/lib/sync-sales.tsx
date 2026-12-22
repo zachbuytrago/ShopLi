@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { round3 } from '@/lib/format';
 import {
@@ -53,6 +53,7 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
   const { active, session } = useAuth();
   const signedIn = session !== null; // false while the app is open from the copy on this phone
   const catalog = useCatalog();
+  const counting = useCountStock();
   const storeId = active?.store.id;
   const [pending, setPending] = useState<PendingSale[]>([]);
   const [syncing, setSyncing] = useState(false);
@@ -129,7 +130,7 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
   const discard = useCallback(
     async (clientRef: string) => {
       const sale = pending.find((s) => s.clientRef === clientRef);
-      if (sale) {
+      if (sale && counting) {
         // put the stock this sale took on this phone back; the real numbers come from the database anyway
         for (const item of sale.items) {
           const product = catalog.byId(item.product_id);
@@ -139,7 +140,7 @@ export function SalesSyncProvider({ children }: { children: ReactNode }) {
       await removePending(clientRef);
       await reload();
     },
-    [pending, catalog, reload],
+    [pending, catalog, counting, reload],
   );
 
   const value = useMemo<SyncState>(

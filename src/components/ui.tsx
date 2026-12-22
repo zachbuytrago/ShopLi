@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
   type StyleProp,
+  type SwitchProps,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
@@ -67,6 +70,14 @@ export function Field({
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
   );
+}
+
+// On the web the switch's knob is teal when on unless told otherwise, and only the web version knows this prop.
+const WEB_KNOB = Platform.OS === 'web' ? ({ activeThumbColor: Colors.white } as object) : null;
+
+/** An on/off switch in ShopLi's colours. */
+export function Toggle(props: SwitchProps) {
+  return <Switch trackColor={{ true: Colors.terracotta, false: Colors.gold }} {...WEB_KNOB} {...props} />;
 }
 
 type ButtonProps = {

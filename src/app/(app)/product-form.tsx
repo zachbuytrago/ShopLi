@@ -8,7 +8,7 @@ import { DraftPhotoPicker, ProductPhotoEditor, type DraftPhoto } from '@/compone
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
 import { currencySymbol, money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
@@ -74,6 +74,7 @@ export default function ProductFormScreen() {
   const params = useLocalSearchParams<Params>();
   const router = useRouter();
   const { active } = useAuth();
+  const counting = useCountStock();
   const catalog = useCatalog();
 
   const editing = params.id ? catalog.byId(params.id) : undefined;
@@ -220,8 +221,9 @@ export default function ProductFormScreen() {
     const name = form.name.trim();
     const price = parseMoney(form.price);
     const cost = perPiece !== null ? perPiece : form.cost.trim() === '' ? 0 : parseMoney(form.cost);
-    const stock = parseQuantity(form.stock, form.unit);
-    const lowLevel = parseWholeNumber(form.lowLevel);
+    // While stock is not counted these boxes are hidden, so a new product gets the usual starting numbers.
+    const stock = parseQuantity(counting ? form.stock : EMPTY.stock, form.unit);
+    const lowLevel = parseWholeNumber(counting ? form.lowLevel : EMPTY.lowLevel);
     const perPack = form.perPack.trim() === '' ? null : parseWholeNumber(form.perPack);
     const packCost = form.packCost.trim() === '' ? null : parseMoney(form.packCost);
 
@@ -251,9 +253,9 @@ export default function ProductFormScreen() {
             name,
             barcode,
             category_id: categoryId,
-            stock,
+            // Hidden while stock is not counted, so leave the saved numbers alone
+            ...(counting ? { stock, low_stock_level: lowLevel } : {}),
             unit: form.unit,
-            low_stock_level: lowLevel,
             pieces_per_pack: perPack,
             pack_cost: packCost,
           })
@@ -567,16 +569,18 @@ export default function ProductFormScreen() {
         </View>
         {form.unit !== 'pc' ? (
           <Text style={styles.calc}>
-            The price and the stock are per {form.unit}. At the counter you type how much the customer wants, like 0.25.
+            The price{counting ? ' and the stock are' : ' is'} per {form.unit}. At the counter you type how much the customer wants, like 0.25.
           </Text>
         ) : null}
-        <Field
-          label={form.unit === 'pc' ? 'Stock (pieces)' : `Stock (${form.unit})`}
-          value={form.stock}
-          onChangeText={set('stock')}
-          keyboardType={form.unit === 'pc' ? 'number-pad' : 'decimal-pad'}
-          placeholder="0"
-        />
+        {counting ? (
+          <Field
+            label={form.unit === 'pc' ? 'Stock (pieces)' : `Stock (${form.unit})`}
+            value={form.stock}
+            onChangeText={set('stock')}
+            keyboardType={form.unit === 'pc' ? 'number-pad' : 'decimal-pad'}
+            placeholder="0"
+          />
+        ) : null}
         <Field
           label={perPiece !== null ? 'Cost price (worked out from the pack)' : 'Cost price'}
           value={perPiece !== null ? perPiece.toFixed(2) : form.cost}
@@ -592,14 +596,16 @@ export default function ProductFormScreen() {
           </Text>
         ) : null}
         {profitHint ? <Text style={styles.calc}>{profitHint}</Text> : null}
-        <Field
-          label="Low-stock level"
-          value={form.lowLevel}
-          onChangeText={set('lowLevel')}
-          keyboardType="number-pad"
-          placeholder="6"
-          hint="Warn me at or below this many."
-        />
+        {counting ? (
+          <Field
+            label="Low-stock level"
+            value={form.lowLevel}
+            onChangeText={set('lowLevel')}
+            keyboardType="number-pad"
+            placeholder="6"
+            hint="Warn me at or below this many."
+          />
+        ) : null}
         <Field
           label="Pieces per pack (tingî)"
           value={form.perPack}

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, ErrorText } from '@/components/ui';
 import { Colors, Layout, Radius, Shadow } from '@/constants/theme';
+import { useCountStock } from '@/lib/auth';
 import { money, parseMoney, timeAgo, unitSuffix } from '@/lib/format';
 import { stockState } from '@/lib/product';
 import { supabase } from '@/lib/supabase';
@@ -41,7 +42,8 @@ export function ProductCard({
   onChange,
   onEdit,
 }: Props) {
-  const state = stockState(product);
+  const counting = useCountStock();
+  const state = stockState(product, counting);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -176,11 +178,13 @@ export function ProductCard({
       <ErrorText message={error} />
 
       <View style={styles.bottomRow}>
-        <View style={[styles.badge, styles[`badge_${state}`]]}>
-          <Text style={[styles.badgeText, state !== 'ok' && styles.badgeTextOn]}>
-            {STATE_LABEL[state]} · {product.stock}{unitSuffix(product.unit)}
-          </Text>
-        </View>
+        {counting ? (
+          <View style={[styles.badge, styles[`badge_${state}`]]}>
+            <Text style={[styles.badgeText, state !== 'ok' && styles.badgeTextOn]}>
+              {STATE_LABEL[state]} · {product.stock}{unitSuffix(product.unit)}
+            </Text>
+          </View>
+        ) : null}
         {state !== 'out' ? (
           <Pressable
             accessibilityRole="button"

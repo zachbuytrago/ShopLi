@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import QRCode from 'react-native-qrcode-svg';
 
-import { Badge, Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
+import { CountStockCard } from '@/components/count-stock-card';
+import { Badge, Button, Card, ErrorText, Field, Heading, Muted, Toggle } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAppLock } from '@/lib/app-lock';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
@@ -88,16 +89,17 @@ export function AccountPanel() {
               <Text style={styles.switchLabel}>Cashiers can sell on utang</Text>
               <Muted>Lets cashiers charge a customer’s tab at checkout.</Muted>
             </View>
-            <Switch
+            <Toggle
               value={active.store.allow_cashier_utang}
               onValueChange={setCashierUtang}
-              trackColor={{ true: Colors.terracotta, false: Colors.gold }}
               accessibilityLabel="Cashiers can sell on utang"
             />
           </View>
           <ErrorText message={error} />
         </Card>
       ) : null}
+
+      {isOwner ? <CountStockCard storeId={active.store.id} onSaved={refresh} /> : null}
 
       <StoresCard
         memberships={memberships}

@@ -19,7 +19,7 @@ import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
 import { Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { moneyShort, unitSuffix } from '@/lib/format';
 import { stockState } from '@/lib/product';
@@ -35,7 +35,10 @@ export default function ProductsScreen() {
   const { active, userId } = useAuth();
   const catalog = useCatalog();
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<Status>('all');
+  const counting = useCountStock();
+  const [chosenStatus, setStatus] = useState<Status>('all');
+  // Nothing can be out of stock while stock is not counted
+  const status = !counting && chosenStatus === 'out' ? 'all' : chosenStatus;
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const listRef = useRef<FlatList<ProductRow>>(null);
@@ -52,12 +55,12 @@ export default function ProductsScreen() {
     let low = 0;
     let out = 0;
     for (const product of catalog.products) {
-      const state = stockState(product);
+      const state = stockState(product, counting);
       if (state === 'low') low += 1;
       else if (state === 'out') out += 1;
     }
     return { lowCount: low, outCount: out };
-  }, [catalog.products]);
+  }, [catalog.products, counting]);
 
   const categoryList = useMemo(() => {
     const counts = new Map<string, number>();
@@ -72,7 +75,7 @@ export default function ProductsScreen() {
     // Archived products are not in catalog.products (that list is only what you can sell), so they come from `all`.
     const source = status === 'archived' ? catalog.all.filter((p) => p.is_archived) : catalog.products;
     return source.filter((product) => {
-      if ((status === 'low' || status === 'out') && stockState(product) !== status) return false;
+      if ((status === 'low' || status === 'out') && stockState(product, counting) !== status) return false;
       if (categoryId && product.category_id !== categoryId) return false;
       if (!needle) return true;
       return (
@@ -81,11 +84,14 @@ export default function ProductsScreen() {
         (catalog.categoryName(product.category_id) ?? '').toLowerCase().includes(needle)
       );
     });
-  }, [catalog, query, status, categoryId]);
+  }, [catalog, query, status, categoryId, counting]);
 
   if (!active || !userId) return null;
 
-  const statuses = (canManage ? ['low', 'out', 'archived'] : ['low', 'out']) as Exclude<Status, 'all'>[];
+  const statuses: Status[] = ['all', 'low'];
+  if (counting) statuses.push('out');
+  if (canManage) statuses.push('archived');
+  const statusLabel = (value: Status) => (value === 'all' ? 'All' : value === 'low' && !counting ? 'Flagged' : STATUS_LABEL[value]);
   const currency = active.store.currency;
 
   return (
@@ -97,7 +103,7 @@ export default function ProductsScreen() {
           </Text>
           <Text style={styles.subtitle}>
             {catalog.products.length} item{catalog.products.length === 1 ? '' : 's'}
-            {lowCount > 0 ? <Text style={styles.subLow}>{`  ·  ${lowCount} low on stock`}</Text> : null}
+            {lowCount > 0 ? <Text style={styles.subLow}>{`  ·  ${lowCount} ${counting ? 'low on stock' : 'flagged'}`}</Text> : null}
             {outCount > 0 ? <Text style={styles.subOut}>{`  ·  ${outCount} out of stock`}</Text> : null}
             {catalog.syncing ? '  ·  Updating…' : ''}
           </Text>
@@ -134,7 +140,7 @@ export default function ProductsScreen() {
         {/* Stock filter: one even row, All first. Nothing scrolls sideways. On a computer it sits beside the category button. */}
         <View style={wide ? styles.filterBar : styles.filterStack}>
         <View style={[styles.segments, wide && styles.segmentsWide]}>
-          {(['all', ...statuses] as Status[]).map((value) => {
+          {statuses.map((value) => {
             const count = value === 'all' ? catalog.products.length : value === 'low' ? lowCount : value === 'out' ? outCount : undefined;
             const on = status === value;
             return (
@@ -145,7 +151,7 @@ export default function ProductsScreen() {
                 onPress={() => setStatus(value === 'all' || status !== value ? value : 'all')}
                 style={[styles.segment, wide ? styles.segmentWide : [styles.segmentFill, styles.segmentTall], on && styles.segmentOn]}>
                 <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={2}>
-                  {value === 'all' ? 'All' : STATUS_LABEL[value]}
+                  {statusLabel(value)}
                 </Text>
                 {count ? (
                   <Text style={[styles.segmentCount, value === 'low' && styles.countLow, value === 'out' && styles.countOut, on && styles.segmentTextOn]}>
@@ -256,7 +262,7 @@ export default function ProductsScreen() {
   );
 }
 
-/** One compact line: photo or category icon, name, stock and price. Tapping it opens the product's full card below. */
+/** One compact line: photo or category icon, name, stock (or category when stock is not counted) and price. Tapping it opens the product's full card below. */
 function ProductListRow({
   product,
   categoryName,
@@ -270,10 +276,15 @@ function ProductListRow({
   open: boolean;
   onPress: () => void;
 }) {
-  const state = stockState(product);
+  const counting = useCountStock();
+  const state = stockState(product, counting);
   const suffix = unitSuffix(product.unit);
   const stock = product.is_archived
     ? 'Archived'
+    : !counting
+      ? state === 'low'
+        ? 'Flagged low'
+        : (categoryName ?? 'No category')
     : state === 'out'
       ? 'Out of stock'
       : state === 'low'

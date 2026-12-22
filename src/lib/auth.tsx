@@ -1,5 +1,6 @@
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import { clearCache } from '@/lib/catalog-cache';
 import { kvGet, kvRemove, kvSet } from '@/lib/kv';
@@ -17,6 +18,8 @@ export type StoreSummary = {
   currency: string;
   time_zone: string;
   allow_cashier_utang: boolean;
+  /** Missing in a copy saved by an older version of the app, which means true. See useCountStock. */
+  count_stock?: boolean;
 };
 
 export type Membership = { role: Role; store: StoreSummary };
@@ -46,8 +49,9 @@ const ACTIVE_KEY = 'shopli.activeStore';
 const SAVED_USER_KEY = 'shopli.savedUser';
 const OPEN_FROM_COPY_AFTER_MS = 4000;
 const RETRY_EVERY_MS = 30_000;
+const REFRESH_AFTER_MS = 60_000;
 const MEMBERSHIP_SELECT =
-  'role, joined_at, stores(id, name, tagline, logo_path, tax_rate, currency, time_zone, allow_cashier_utang)';
+  'role, joined_at, stores(id, name, tagline, logo_path, tax_rate, currency, time_zone, allow_cashier_utang, count_stock)';
 
 /** Who was signed in last and their stores, kept on this device so the app can open without a signal. */
 type SavedUser = { userId: string; displayName: string | null; memberships: Membership[] };
@@ -172,6 +176,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [loadFailed, sessionUserId, load]);
 
+  // Coming back to the app picks up store settings the owner changed on another phone.
+  const lastRefresh = useRef(0);
+  useEffect(() => {
+    if (!sessionUserId) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || Date.now() - lastRefresh.current < REFRESH_AFTER_MS) return;
+      lastRefresh.current = Date.now();
+      load(sessionUserId);
+    });
+    return () => sub.remove();
+  }, [sessionUserId, load]);
+
   const refresh = useCallback(async () => {
     if (userId) await load(userId);
   }, [userId, load]);
@@ -213,6 +229,11 @@ export function useAuth(): AuthState {
   const value = useContext(AuthContext);
   if (!value) throw new Error('useAuth must be used inside <AuthProvider>');
   return value;
+}
+
+/** false when the owner turned off Count stock: hide stock numbers, and never block a sale because of them. */
+export function useCountStock(): boolean {
+  return useAuth().active?.store.count_stock !== false;
 }
 
 export const ROLE_LABEL: Record<Role, string> = {

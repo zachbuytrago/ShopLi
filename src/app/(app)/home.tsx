@@ -7,13 +7,13 @@ import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
 import { Button, Card, ErrorText, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCountStock } from '@/lib/auth';
 import { useCatalog } from '@/lib/catalog';
 import { money, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { kvGet, kvSet } from '@/lib/kv';
 import { useWide } from '@/lib/layout';
 import { receiptLabel } from '@/lib/pricing';
-import { stockState } from '@/lib/product';
+import { byUrgency, stockState } from '@/lib/product';
 import { dayKey, fetchSales, noCostNote, profitSummary, type SaleRow } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 
@@ -21,6 +21,7 @@ import { supabase } from '@/lib/supabase';
 export default function HomeScreen() {
   const router = useRouter();
   const { active } = useAuth();
+  const counting = useCountStock();
   const catalog = useCatalog();
   const [sales, setSales] = useState<SaleRow[] | null>(null);
   const [loadedAt, setLoadedAt] = useState(0); // when the sales were fetched; "today" is judged at that moment
@@ -74,8 +75,8 @@ export default function HomeScreen() {
   const today = dayKey(loadedAt, zone);
   const todays = useMemo(() => (sales ?? []).filter((s) => dayKey(s.created_at, zone) === today), [sales, zone, today]);
   const lowItems = useMemo(
-    () => catalog.products.filter((p) => stockState(p) !== 'ok').sort((a, b) => a.stock - b.stock),
-    [catalog.products],
+    () => catalog.products.filter((p) => stockState(p, counting) !== 'ok').sort(byUrgency(counting)),
+    [catalog.products, counting],
   );
 
   // Today's best sellers by quantity (voided sales are already left out).
@@ -99,6 +100,7 @@ export default function HomeScreen() {
   const isOwner = active.role === 'owner';
   const revenue = todays.reduce((sum, s) => sum + Math.round(s.total * 100), 0) / 100;
   const { profit, noCost } = profitSummary(todays);
+  const nothingLow = counting ? 'Everything is stocked.' : 'Nothing is flagged as running low.';
   const flagged = catalog.products.filter((p) => p.low_stock_flag).length;
 
   // Backups run on the computer (npm run backup), so the reminder lives on the computer's dashboard only.
@@ -133,7 +135,11 @@ export default function HomeScreen() {
         <Tile label="Orders today" value={sales ? String(todays.length) : '…'} />
         {isOwner ? <Tile label="Est. profit today" value={sales ? money(profit, currency) : '…'} /> : null}
         <Tile label="Products" value={String(catalog.products.length)} />
-        <Tile label="Low or flagged" value={`${lowItems.length}${flagged ? ` (${flagged} flagged)` : ''}`} />
+        {counting ? (
+          <Tile label="Low or flagged" value={`${lowItems.length}${flagged ? ` (${flagged} flagged)` : ''}`} />
+        ) : (
+          <Tile label="Flagged" value={String(flagged)} />
+        )}
       </View>
       {isOwner && noCost > 0 ? <Muted>{noCostNote(noCost, currency)} Fill it in under Inventory, No cost.</Muted> : null}
 
@@ -142,19 +148,21 @@ export default function HomeScreen() {
           // Nothing to show, so a slim line instead of a big empty card.
           <View style={styles.allStocked}>
             <Ionicons name="checkmark-circle" size={20} color={Colors.online} />
-            <Text style={styles.allStockedText}>Everything is stocked.</Text>
+            <Text style={styles.allStockedText}>{nothingLow}</Text>
           </View>
         ) : (
           <Card>
             <Heading>Running low</Heading>
-            {lowItems.length === 0 ? <Muted>Everything is stocked.</Muted> : null}
+            {lowItems.length === 0 ? <Muted>{nothingLow}</Muted> : null}
             {lowItems.slice(0, 8).map((p) => (
               <View key={p.id} style={styles.line}>
                 <Text style={styles.name}>{p.name}</Text>
-                <Text style={[styles.value, p.stock <= 0 && styles.out]}>{p.stock <= 0 ? 'Out' : `${p.stock} left`}</Text>
+                {counting ? (
+                  <Text style={[styles.value, p.stock <= 0 && styles.out]}>{p.stock <= 0 ? 'Out' : `${p.stock} left`}</Text>
+                ) : null}
               </View>
             ))}
-            {lowItems.length > 8 ? <Muted>+ {lowItems.length - 8} more in Inventory</Muted> : null}
+            {lowItems.length > 8 ? <Muted>+ {lowItems.length - 8} more in {counting ? 'Inventory' : 'What to buy'}</Muted> : null}
           </Card>
         )}
 
