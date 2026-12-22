@@ -21,6 +21,7 @@ import { BarcodeScanner } from '@/components/barcode-scanner';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { CategoryIcon } from '@/components/category-icon';
 import { CategoryBar } from '@/components/category-picker';
+import { OrderCard, type OrderItem } from '@/components/order-card';
 import { PaymentTiles } from '@/components/payment-tiles';
 import { ProductThumb } from '@/components/product-photo';
 import { Button, Card, ErrorText, Field, Heading, Muted } from '@/components/ui';
@@ -33,6 +34,7 @@ import { loadList, saveList } from '@/lib/catalog-cache';
 import { currencySymbol, money, moneyShort, parseMoney, parseQuantity, round3, timeAgo, unitSuffix } from '@/lib/format';
 import { PAYMENT_LABEL, previewTotals, type PaymentMethod } from '@/lib/pricing';
 import { stockState } from '@/lib/product';
+import { readOrder } from '@/lib/spoken-order';
 import { fetchSales } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -219,6 +221,8 @@ export default function SellScreen() {
       .filter((p) => p.name.toLowerCase().includes(q) || (p.barcode ?? '').includes(q))
       .slice(0, 8);
   }, [search, catalog.products]);
+  // "usa ka rebisco ug duha ka kopiko", said with the keyboard's mic or typed; null for an ordinary search
+  const order = useMemo(() => readOrder(search, catalog.products, sold), [search, catalog.products, sold]);
 
   if (!active || !store || !storeId) return null;
 
@@ -264,6 +268,23 @@ export default function SellScreen() {
     showBar(`Added ${text}`, () => (before === 0 ? cart.remove(product.id) : cart.setQty(product.id, before)));
   }
 
+  /** Everything from one sentence at once, with one Undo for all of it. */
+  function addOrder(items: OrderItem[]) {
+    const before = new Map(cart.lines.map((line) => [line.productId, line.qty]));
+    for (const { product, qty } of items) cart.add(product.id, maxQty(product), qty);
+    setSearch('');
+    bumpTotal();
+    const [first] = items;
+    const text = items.length === 1 ? `${first.qty}${unitSuffix(first.product.unit)} × ${first.product.name}` : `${items.length} products`;
+    showBar(`Added ${text}`, () => {
+      for (const { product } of items) {
+        const had = before.get(product.id);
+        if (had === undefined) cart.remove(product.id);
+        else cart.setQty(product.id, had);
+      }
+    });
+  }
+
   /** Takes one off a tile that is in the cart (a weight item comes out whole). */
   function takeOne(productId: string) {
     const product = catalog.byId(productId);
@@ -284,6 +305,7 @@ export default function SellScreen() {
         return setSearch('');
       }
     }
+    if (order) return showBar('Check the list, then tap Add to cart.');
     if (matches.length === 1) {
       addProduct(matches[0].id);
       return setSearch('');
@@ -726,7 +748,16 @@ export default function SellScreen() {
           </View>
         ) : null}
 
-        {matches.length > 0 ? (
+        {order ? (
+          <OrderCard
+            key={search.trim()}
+            lines={order}
+            products={catalog.products}
+            currency={currency}
+            roomFor={(product) => round3(maxQty(product) - (cart.lines.find((line) => line.productId === product.id)?.qty ?? 0))}
+            onAdd={addOrder}
+          />
+        ) : matches.length > 0 ? (
           <View style={styles.results}>
             {matches.map((product) => (
               <Pressable
@@ -799,7 +830,7 @@ export default function SellScreen() {
               onToggleBest={() => setBestChoice(!bestOn)}
               wide={wide}
             />
-            <Text style={styles.hint}>Tap to add. Hold a tile to check its price.</Text>
+            <Text style={styles.hint}>Tap to add. Hold a tile to check its price. Or say or type “2 kopiko 1 rebisco” in the search box.</Text>
             <View style={styles.tiles} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
               {tileWidth > 0
                 ? tileProducts.map((product) => {

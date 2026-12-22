@@ -18,8 +18,15 @@ export default function FaqScreen() {
           body: ['A barcode counts once while it stays in front of the camera, so nothing is added twice by accident. To add another, move it away and scan again, or tap + in the cart.'],
         },
         {
+          heading: 'Can I say what was bought?',
+          body: [
+            'Yes. On Sell, tap the search box, then the microphone on your keyboard, and say it: “usa ka rebisco ug duha ka kopiko”. Bisaya, Tagalog and English all work. You can also type “1 rebisco 2 kopiko”.',
+            'Check the list that appears, then tap Add to cart. If several products fit, tap the right one.',
+          ],
+        },
+        {
           heading: 'Can I sell without internet?',
-          body: ['Prices and products are saved on the phone, so Scan and Products work offline. Charging a sale needs a connection so stock and receipts stay correct on every phone.'],
+          body: ['Yes, on the phone app. Prices, products and customers are saved on the phone, and a sale made without a signal waits there and uploads by itself when the signal is back. On the website, charging a sale needs a connection.'],
         },
         {
           heading: 'How does utang work?',
