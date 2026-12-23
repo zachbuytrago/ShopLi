@@ -16,7 +16,7 @@ import { CategoryButton, CategorySheet } from '@/components/category-picker';
 import { KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
 import { ProductCard } from '@/components/product-card';
-import { ProductThumb } from '@/components/product-photo';
+import { PhotosAhead, ProductThumb } from '@/components/product-photo';
 import { Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
 import { useAuth, useCountStock } from '@/lib/auth';
@@ -222,6 +222,11 @@ export default function ProductsScreen() {
           );
         }}
         ListFooterComponent={
+          <>
+          <PhotosAhead
+            key={`${query}|${status}|${categoryId ?? ''}|${page}`}
+            paths={visible.slice((page + 1) * PAGE_SIZE, (page + 2) * PAGE_SIZE).map((product) => product.image_path)}
+          />
           <Pager
             page={page}
             pageSize={PAGE_SIZE}
@@ -232,6 +237,7 @@ export default function ProductsScreen() {
               listRef.current?.scrollToOffset({ offset: 0, animated: false });
             }}
           />
+          </>
         }
         ListEmptyComponent={
           <View style={styles.empty}>

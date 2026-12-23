@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Columns } from '@/components/columns';
 import { Screen } from '@/components/screen';
+import { SortCategories } from '@/components/sort-categories';
 import { TidyNames } from '@/components/tidy-names';
 import { Button, Card, ErrorText, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -188,52 +189,7 @@ export default function DataScreen() {
   const current = file && map ? plan() : null;
   const missingName = !!map && map.name < 0;
 
-  // Products with no category that the name rules can place
   const categoryNames = catalog.categories.map((c) => c.name);
-  const autoPlan = catalog.products
-    .filter((p) => !p.category_id)
-    .map((p) => ({ product: p, category: guessCategory(p.name, categoryNames) }))
-    .filter((x): x is { product: ProductRow; category: string } => x.category !== null);
-  const uncategorized = catalog.products.filter((p) => !p.category_id).length;
-
-  const autoCategorize = () =>
-    run('auto', async () => {
-      const ids = new Map(catalog.categories.map((c) => [c.name.toLowerCase(), c.id]));
-      let done = 0;
-      const failures: string[] = [];
-      for (const { product, category } of autoPlan) {
-        let id = ids.get(category.toLowerCase());
-        if (!id) {
-          const { data, error: err } = await supabase
-            .from('categories')
-            .insert({ store_id: store.id, name: category })
-            .select('id, name')
-            .single();
-          if (err || !data) {
-            failures.push(`${category}: ${err?.message ?? 'not created'}`);
-            continue;
-          }
-          id = data.id;
-          ids.set(category.toLowerCase(), data.id);
-          catalog.applyLocalCategory(data);
-        }
-        const { data, error: err } = await supabase
-          .from('products')
-          .update({ category_id: id })
-          .eq('id', product.id)
-          .select()
-          .single();
-        if (err || !data) failures.push(`${product.name}: ${err?.message ?? 'not saved'}`);
-        else {
-          done += 1;
-          catalog.applyLocal(data);
-        }
-      }
-      setNotice(
-        `Categorized ${done} product${done === 1 ? '' : 's'}.` +
-          (failures.length ? ` ${failures.length} failed: ${failures.slice(0, 3).join(' · ')}` : ''),
-      );
-    });
 
   const doImport = () =>
     run('import', async () => {
@@ -367,28 +323,7 @@ export default function DataScreen() {
       <TidyNames />
 
       <Columns weights={[2, 3]}>
-        <Card>
-          <Heading>Auto-categorize</Heading>
-          <Muted>
-            {uncategorized === 0
-              ? 'Every product has a category.'
-              : `${uncategorized} product${uncategorized === 1 ? ' has' : 's have'} no category. ShopLi can place ${autoPlan.length} of them from their names; the rest need you.`}
-          </Muted>
-          {autoPlan.slice(0, 8).map(({ product, category }) => (
-            <Text key={product.id} style={styles.previewLine}>
-              {product.name} → {category}
-            </Text>
-          ))}
-          {autoPlan.length > 8 ? <Muted>…and {autoPlan.length - 8} more</Muted> : null}
-          {autoPlan.length > 0 ? (
-            <Button
-              title={`Categorize ${autoPlan.length} product${autoPlan.length === 1 ? '' : 's'}`}
-              onPress={autoCategorize}
-              loading={busy === 'auto'}
-            />
-          ) : null}
-          <Muted>Products that already have a category are never changed.</Muted>
-        </Card>
+        <SortCategories />
 
         <Card>
           <Heading>Import products</Heading>
@@ -508,7 +443,6 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '600', color: Colors.mocha },
   chipTextOn: { color: Colors.white },
   bad: { fontSize: 13, color: Colors.danger },
-  previewLine: { fontSize: 14, color: Colors.espresso },
   toggle: { minHeight: 44, justifyContent: 'center' },
   toggleText: { fontSize: 14, color: Colors.espresso },
 });

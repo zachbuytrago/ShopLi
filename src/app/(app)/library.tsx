@@ -8,6 +8,7 @@ import { CategoryButton, CategorySheet } from '@/components/category-picker';
 import { CategoryIcon } from '@/components/category-icon';
 import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
+import { PhotosAhead } from '@/components/product-photo';
 import { Screen, type ScrollHandle } from '@/components/screen';
 import { Button, Card, Muted } from '@/components/ui';
 import { Colors, Fonts, Layout } from '@/constants/theme';
@@ -148,6 +149,7 @@ export default function LibraryScreen() {
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
   const shown = list.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const ahead = list.slice((current + 1) * PAGE_SIZE, (current + 2) * PAGE_SIZE).flatMap((item) => libraryPhoto(item, 100) ?? []);
   const priceOf = (item: LibraryItem) => {
     const price = parseMoney(prices.get(item.key) ?? '');
     return price !== null && price > 0 ? price : null;
@@ -429,6 +431,10 @@ export default function LibraryScreen() {
             />
           </View>
         ) : null}
+        <PhotosAhead
+          key={`${query}|${category ?? ''}|${review}|${current}`}
+          sources={ahead}
+        />
         <Pager page={current} pageSize={PAGE_SIZE} total={list.length} onChange={turnTo} />
       </KeyboardScroll>
 
@@ -535,9 +541,24 @@ function LibraryRow({
 
 function LibraryThumb({ item }: { item: LibraryItem }) {
   const [broken, setBroken] = useState(false);
-  const uri = libraryPhoto(item, 200);
-  if (!uri || broken) return <CategoryIcon name={item.category} size={44} />;
-  return <Image source={{ uri }} style={styles.thumb} contentFit="contain" cachePolicy="disk" onError={() => setBroken(true)} />;
+  const [loaded, setLoaded] = useState(false);
+  const uri = libraryPhoto(item, 100);
+  // The icon shows until the photo is there
+  return (
+    <View>
+      <CategoryIcon name={item.category} size={44} />
+      {uri && !broken ? (
+        <Image
+          source={{ uri }}
+          style={[StyleSheet.absoluteFill, styles.thumb, loaded && styles.thumbLoaded]}
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          onLoad={() => setLoaded(true)}
+          onError={() => setBroken(true)}
+        />
+      ) : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -583,7 +604,8 @@ const styles = StyleSheet.create({
   rowOn: { backgroundColor: Colors.cream },
   pick: { flex: 1, minWidth: 0, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingVertical: 8 },
   owned: { opacity: 0.55 },
-  thumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: Colors.white },
+  thumb: { width: 44, height: 44, borderRadius: 8 },
+  thumbLoaded: { backgroundColor: Colors.white },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   rowName: { fontSize: 15, fontWeight: '600', color: Colors.espresso },
   rowNote: { fontSize: 13, color: Colors.grey },

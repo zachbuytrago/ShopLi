@@ -44,8 +44,8 @@ function photoBase(short: string | undefined, barcode: string | undefined): stri
   return `https://images.open${PHOTO_HOSTS[short[0]]}facts.org/images/products/${folder}/front_${short.slice(1)}`;
 }
 
-/** The link to an item's photo: 200 for a list, 400 to keep as the product's own photo. */
-export const libraryPhoto = (item: LibraryItem, size: 200 | 400) => (item.photo ? `${item.photo}.${size}.jpg` : null);
+/** The link to an item's photo: 100 for a list, 400 to keep as the product's own photo. */
+export const libraryPhoto = (item: LibraryItem, size: 100 | 400) => (item.photo ? `${item.photo}.${size}.jpg` : null);
 
 let loading: Promise<Library> | null = null;
 

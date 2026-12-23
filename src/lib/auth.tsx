@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import { clearCache } from '@/lib/catalog-cache';
 import { kvGet, kvRemove, kvSet } from '@/lib/kv';
+import { forgetPhotoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { Database } from '@/types/database';
 
@@ -203,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await kvRemove(SAVED_USER_KEY);
     // 'local' signs out this device even without a signal, and leaves the person's other devices signed in.
     await supabase.auth.signOut({ scope: 'local' });
+    await forgetPhotoLinks();
     await clearCache().catch(() => {}); // a shared phone should not keep the last store's prices
   }, []);
 

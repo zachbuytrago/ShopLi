@@ -54,6 +54,7 @@ export function CategorySheet({
   totalCount,
   selected,
   onSelect,
+  withAll = true,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -62,10 +63,12 @@ export function CategorySheet({
   /** The chosen category's key, or null for All categories. */
   selected: string | null;
   onSelect: (key: string | null) => void;
+  /** false when the sheet picks a category for one product: no "All categories" and no item counts */
+  withAll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const items: { key: string | null; name: string | null; count: number }[] = [
-    { key: null, name: null, count: totalCount },
+    ...(withAll ? [{ key: null, name: null, count: totalCount }] : []),
     ...categories,
   ];
   return (
@@ -102,9 +105,11 @@ export function CategorySheet({
                 <Text style={styles.cellName} numberOfLines={2}>
                   {item.name ?? 'All categories'}
                 </Text>
-                <Text style={styles.cellCount}>
-                  {item.count} item{item.count === 1 ? '' : 's'}
-                </Text>
+                {withAll ? (
+                  <Text style={styles.cellCount}>
+                    {item.count} item{item.count === 1 ? '' : 's'}
+                  </Text>
+                ) : null}
               </View>
             </Pressable>
           );

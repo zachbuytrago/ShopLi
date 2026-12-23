@@ -17,6 +17,12 @@ export default function FaqScreen() {
           ],
         },
         {
+          heading: 'How do I sort my products into categories?',
+          body: [
+            'On the website, open Import / Export and find Sort into categories. It suggests a category for each product. Tap a category to pick another one, untick what should stay, then save. You can undo it right after.',
+          ],
+        },
+        {
           heading: 'How do I change a price?',
           body: ['On the Products tab, tap the price on the card, type the new one and tap Save. Every phone and the dashboard update within seconds. Owners and co-managers only.'],
         },

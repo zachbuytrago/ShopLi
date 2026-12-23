@@ -42,6 +42,7 @@ type CatalogState = {
   /** Put a row you just wrote into the local copy right away; Realtime confirms it a moment later */
   applyLocal: (product: ProductRow) => void;
   applyLocalCategory: (category: CategoryRow) => void;
+  removeLocalCategory: (id: string) => void;
   sync: () => Promise<void>;
 };
 
@@ -239,6 +240,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
             a.name.localeCompare(b.name),
           ),
         ),
+      removeLocalCategory: (id) => setCategories((prev) => prev.filter((c) => c.id !== id)),
       sync,
     };
   }, [rows, categories, members, syncing, error, online, merge, sync]);
