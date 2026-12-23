@@ -133,10 +133,14 @@ export function guessCategory(
   const rule =
     // Open Food Facts first: when a scan found the product, its categories are the better clue
     RULES.find((r) => r.off?.some((t) => tags.has(t))) ?? (name ? RULES.find((r) => r.words.test(name)) : undefined);
-  if (!rule) return null;
-  const mine = existingCategories.find((c) => {
-    const lower = c.trim().toLowerCase();
-    return lower === rule.name.toLowerCase() || rule.aliases.some((a) => lower.includes(a));
-  });
-  return mine ?? rule.name;
+  return rule ? storeCategory(rule.name, existingCategories) : null;
+}
+
+/** Your store's own category that means the same as `name` ("De lata" for "Canned goods"), or `name` itself. */
+export function storeCategory(name: string, existingCategories: string[]): string {
+  const wanted = name.toLowerCase();
+  const same = existingCategories.find((c) => c.trim().toLowerCase() === wanted);
+  if (same) return same;
+  const aliases = RULES.find((r) => r.name.toLowerCase() === wanted)?.aliases ?? [];
+  return existingCategories.find((c) => aliases.some((a) => c.toLowerCase().includes(a))) ?? name;
 }

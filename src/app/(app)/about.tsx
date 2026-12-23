@@ -18,8 +18,8 @@ export default function AboutScreen() {
         {
           heading: 'Product data',
           body: [
-            'Product names and photos suggested when you scan an unknown barcode come from Open Food Facts (openfoodfacts.org), a free, open database of food products made by everyone.',
-            'Open Food Facts data is available under the Open Database License. Always check the suggested name before saving.',
+            'The product library, and the names and photos suggested when you scan a new barcode, come from Open Food Facts, Open Beauty Facts and Open Products Facts (openfoodfacts.org): free, open databases made by everyone. Common goods they miss were added by hand.',
+            'Their data is available under the Open Database License, and their photos under Creative Commons Attribution-ShareAlike. ShopLi shortened the names. Always check the name and barcode against the real pack.',
           ],
         },
         {

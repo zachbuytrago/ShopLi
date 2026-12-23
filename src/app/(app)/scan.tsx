@@ -5,19 +5,20 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
 import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
+import { LinkBarcode } from '@/components/link-barcode';
 import { ProductCard } from '@/components/product-card';
 import { Button, Card, Field, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
-import { guessCategory } from '@/lib/auto-category';
-import { lookupOpenFoodFacts, type FoodInfo } from '@/lib/openfoodfacts';
+import { guessCategory, storeCategory } from '@/lib/auto-category';
+import { lookUpProduct, type ProductInfo } from '@/lib/library';
 import type { ProductRow } from '@/lib/types';
 
 type Result =
   | { kind: 'found'; code: string; product: ProductRow }
-  | { kind: 'unknown'; code: string; online: FoodInfo | null | 'loading' };
+  | { kind: 'unknown'; code: string; online: ProductInfo | null | 'loading' };
 
 // One scanner: point it at a barcode to see the price. Unknown barcodes offer Quick Add.
 export default function ScanScreen() {
@@ -46,10 +47,15 @@ export default function ScanScreen() {
       return;
     }
     setResult({ kind: 'unknown', code, online: 'loading' });
-    const online = await lookupOpenFoodFacts(code);
+    const online = await lookUpProduct(code);
     setResult((current) =>
       current && current.kind === 'unknown' && current.code === code ? { ...current, online } : current,
     );
+  }
+
+  function categoryFor(info: ProductInfo): string {
+    const mine = catalog.categories.map((c) => c.name);
+    return info.category ? storeCategory(info.category, mine) : (guessCategory(info.name, mine, info.categories) ?? '');
   }
 
   function scanNext() {
@@ -104,13 +110,13 @@ export default function ScanScreen() {
               <Text style={styles.code}>{result.code}</Text>
               {canManage ? (
                 result.online === 'loading' ? (
-                  <Muted>Looking it up on Open Food Facts…</Muted>
+                  <Muted>Looking it up…</Muted>
                 ) : result.online ? (
                   <View style={styles.foundRow}>
                     {result.online.imageUrl ? (
                       <Image source={{ uri: result.online.imageUrl }} style={styles.foundImage} contentFit="cover" />
                     ) : null}
-                    <Text style={[styles.found, styles.flex]}>Found online: {result.online.name}</Text>
+                    <Text style={[styles.found, styles.flex]}>{result.online.source === 'library' ? 'In the product library' : 'Found online'}: {result.online.name}</Text>
                   </View>
                 ) : (
                   <Muted>Not found online either. You can still add it by hand.</Muted>
@@ -131,18 +137,21 @@ export default function ScanScreen() {
                         ? {
                             name: result.online.name,
                             ...(result.online.imageUrl ? { photo: result.online.imageUrl } : {}),
-                            category:
-                              guessCategory(
-                                result.online.name,
-                                catalog.categories.map((c) => c.name),
-                                result.online.categories,
-                              ) ?? '',
+                            category: categoryFor(result.online),
                           }
                         : {}),
                     },
                   })
                 }
                 disabled={result.online === 'loading'}
+              />
+            ) : null}
+            {canManage ? (
+              <LinkBarcode
+                key={result.code}
+                barcode={result.code}
+                likely={result.online && result.online !== 'loading' ? result.online.name : ''}
+                onLinked={(product) => setResult({ kind: 'found', code: result.code, product })}
               />
             ) : null}
             <Button title="Scan next" variant="secondary" onPress={scanNext} />

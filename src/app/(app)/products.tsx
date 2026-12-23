@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -240,7 +240,7 @@ export default function ProductsScreen() {
                 ? 'No archived products. Archived items leave the POS and scanner but stay in your receipts.'
                 : catalog.products.length === 0
                 ? canManage
-                  ? 'No products yet. Tap “Add product” to start your catalog.'
+                  ? 'No products yet. Tap “Library” to pick many at once, or “Add product” to add one.'
                   : 'No products yet. Ask a manager to add some.'
                 : 'Nothing matches your search.'}
             </Muted>
@@ -249,14 +249,24 @@ export default function ProductsScreen() {
       />
 
       {canManage ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add product"
-          onPress={() => router.navigate('/product-form')}
-          style={styles.fab}>
-          <Ionicons name="add" size={22} color={Colors.white} />
-          <Text style={styles.fabText}>Add product</Text>
-        </Pressable>
+        <View pointerEvents="box-none" style={styles.fabs}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Product library: pick many products at once"
+            onPress={() => router.navigate('/library' as Href)}
+            style={[styles.fab, styles.fabLight]}>
+            <Ionicons name="library-outline" size={20} color={Colors.terracotta} />
+            <Text style={[styles.fabText, styles.fabTextLight]}>Library</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add product"
+            onPress={() => router.navigate('/product-form')}
+            style={styles.fab}>
+            <Ionicons name="add" size={22} color={Colors.white} />
+            <Text style={styles.fabText}>Add product</Text>
+          </Pressable>
+        </View>
       ) : null}
     </KeyboardView>
   );
@@ -398,10 +408,8 @@ const styles = StyleSheet.create({
   rowPrice: { fontSize: 16, fontWeight: '700', color: Colors.ink },
   openCard: { padding: 12, backgroundColor: Colors.cream },
   empty: { padding: 24, alignItems: 'center' },
+  fabs: { position: 'absolute', right: 16, bottom: 16, flexDirection: 'row', gap: 10 },
   fab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 16,
     minHeight: 52,
     paddingLeft: 16,
     paddingRight: 20,
@@ -412,5 +420,7 @@ const styles = StyleSheet.create({
     gap: 6,
     ...{ elevation: 6, shadowColor: '#1c1917', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   },
+  fabLight: { backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.terracotta },
+  fabTextLight: { color: Colors.terracotta },
   fabText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
 });

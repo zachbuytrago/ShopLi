@@ -12,8 +12,8 @@ import { useAuth, useCountStock } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
 import { currencySymbol, money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
-import { guessCategory } from '@/lib/auto-category';
-import { lookupOpenFoodFacts } from '@/lib/openfoodfacts';
+import { guessCategory, storeCategory } from '@/lib/auto-category';
+import { lookUpProduct } from '@/lib/library';
 import { setProductPhoto, setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -51,10 +51,10 @@ const EMPTY: FormState = {
 type Note = { text: string; bad: boolean; stays: boolean };
 const NOTE_MS = 4000;
 
-/** What the barcode lookup found: a product already in your catalog, an Open Food Facts match, or nothing. */
+/** What the barcode lookup found: a product already in your catalog, a match in the library or online, or nothing. */
 type Lookup =
   | { code: string; status: 'loading' }
-  | { code: string; status: 'found'; name: string; hasPhoto: boolean }
+  | { code: string; status: 'found'; name: string; hasPhoto: boolean; source: 'library' | 'online' }
   | { code: string; status: 'missing' }
   | { code: string; status: 'duplicate'; product: ProductRow };
 
@@ -177,8 +177,8 @@ export default function ProductFormScreen() {
   }
 
   /**
-   * After a scan (or typing a barcode): warn if the barcode is already in the catalog, otherwise look it up on
-   * Open Food Facts and fill in the name, photo and category. Never overwrites a name you already typed.
+   * After a scan (or typing a barcode): warn if the barcode is already in the catalog, otherwise look it up in
+   * the library and on Open Food Facts and fill in the name, photo and category. Never overwrites a name you already typed.
    */
   async function lookUpBarcode(raw: string) {
     const code = raw.trim();
@@ -207,17 +207,22 @@ export default function ProductFormScreen() {
       return;
     }
     setLookup({ code, status: 'loading' });
-    const info = await lookupOpenFoodFacts(code);
+    const info = await lookUpProduct(code);
     if (lookupCode.current !== code) return; // a newer barcode was entered meanwhile
     if (!info) {
       setLookup({ code, status: 'missing' });
       return;
     }
-    setLookup({ code, status: 'found', name: info.name, hasPhoto: Boolean(info.imageUrl) });
+    setLookup({ code, status: 'found', name: info.name, hasPhoto: Boolean(info.imageUrl), source: info.source });
     setForm((prev) => {
       if (!prev.name.trim()) filled.current = { name: info.name, categoryBefore: prev.category };
       const name = prev.name.trim() ? prev.name : info.name;
-      const guessed = suggestCategory ? guessCategory(name, catalog.categories.map((c) => c.name), info.categories) : null;
+      const mine = catalog.categories.map((c) => c.name);
+      const guessed = !suggestCategory
+        ? null
+        : info.category
+          ? storeCategory(info.category, mine)
+          : guessCategory(name, mine, info.categories);
       return { ...prev, name, category: guessed ?? prev.category };
     });
     const imageUrl = info.imageUrl;
@@ -436,13 +441,13 @@ export default function ProductFormScreen() {
         {lookup.status === 'loading' ? (
           <View style={styles.row}>
             <ActivityIndicator color={Colors.mocha} />
-            <Text style={styles.noticeText}>Looking up this barcode online…</Text>
+            <Text style={styles.noticeText}>Looking up this barcode…</Text>
           </View>
         ) : lookup.status === 'found' ? (
           <>
-            <Text style={styles.noticeTitle}>Found online: {lookup.name}</Text>
+            <Text style={styles.noticeTitle}>{lookup.source === 'library' ? 'In the product library' : 'Found online'}: {lookup.name}</Text>
             <Text style={styles.noticeText}>
-              {lookup.hasPhoto ? 'Name and photo filled in.' : 'Name filled in (no photo online).'}{' '}
+              {lookup.hasPhoto ? 'Name and photo filled in.' : 'Name filled in (no photo).'}{' '}
               Check them before saving.
             </Text>
             {form.name !== lookup.name ? (
@@ -453,9 +458,9 @@ export default function ProductFormScreen() {
           </>
         ) : lookup.status === 'missing' ? (
           <>
-            <Text style={styles.noticeTitle}>Not found online</Text>
+            <Text style={styles.noticeTitle}>Not found</Text>
             <Text style={styles.noticeText}>
-              Open Food Facts doesn’t know this barcode (or you’re offline). Type the name and take a photo yourself.
+              It is not in the product library or on Open Food Facts (or you’re offline). Type the name and take a photo yourself.
             </Text>
           </>
         ) : (

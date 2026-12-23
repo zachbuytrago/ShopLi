@@ -10,6 +10,13 @@ export default function FaqScreen() {
           body: ['Scan its barcode on the Scan tab. If ShopLi does not know it, tap Quick Add. Only the name and selling price are needed; the rest can wait.'],
         },
         {
+          heading: 'How do I add many products at once?',
+          body: [
+            'On Products, tap Library. Search or pick a category, tap what you sell, type each price, then tap Add. What you ticked stays there if you leave the page.',
+            'If you later scan one of them and ShopLi says it is not in your catalog, the pack has a different barcode. Tap “I already have this”, pick the product, and it takes the new barcode.',
+          ],
+        },
+        {
           heading: 'How do I change a price?',
           body: ['On the Products tab, tap the price on the card, type the new one and tap Save. Every phone and the dashboard update within seconds. Owners and co-managers only.'],
         },

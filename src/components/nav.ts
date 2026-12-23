@@ -45,7 +45,7 @@ export function visibleFor(items: NavItem[], role: Role): NavItem[] {
 const MORE_PAGES = ['/receipts', '/buy-list', '/cash-count', '/history', '/customers', '/customer', '/calculator', '/profile', '/region', '/about', '/terms', '/faq', '/feedback'];
 
 export function isActive(pathname: string, href: string): boolean {
-  if (href === '/products' && (pathname === '/product-form' || pathname === '/scan')) return true;
+  if (href === '/products' && (pathname === '/product-form' || pathname === '/library' || pathname === '/scan')) return true;
   if (href === '/sell' && pathname === '/receipt') return true;
   if (href === '/more' && MORE_PAGES.includes(pathname)) return true;
   if (href === '/customers' && pathname === '/customer') return true;
