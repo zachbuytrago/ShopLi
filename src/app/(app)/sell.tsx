@@ -3,11 +3,9 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +19,7 @@ import { BarcodeScanner } from '@/components/barcode-scanner';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { CategoryIcon } from '@/components/category-icon';
 import { CategoryBar } from '@/components/category-picker';
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { OrderCard, type OrderItem } from '@/components/order-card';
 import { PaymentTiles } from '@/components/payment-tiles';
 import { ProductThumb } from '@/components/product-photo';
@@ -513,7 +512,7 @@ export default function SellScreen() {
             </View>
 
             {/* One scrolling area (items, discount, payment). Only the Total and Charge stay pinned below. */}
-            <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+            <KeyboardScroll style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
               {lines.length === 0 ? <Muted>The cart is empty. Tap a tile or scan to add items.</Muted> : null}
               {lines.map(({ product, qty, price }) => (
                 <View key={product.id} style={styles.cartLine}>
@@ -662,7 +661,7 @@ export default function SellScreen() {
                   ) : null}
                 </>
               ) : null}
-            </ScrollView>
+            </KeyboardScroll>
 
             {lines.length > 0 ? (
               <View style={styles.sheetFooter}>
@@ -687,11 +686,11 @@ export default function SellScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={[styles.page, wide && styles.pageWide]} behavior="padding">
-      <ScrollView
+    <KeyboardView style={[styles.page, wide && styles.pageWide]}>
+      <KeyboardScroll
+        coveredBelow={!wide && lines.length > 0 ? CART_BAR_SPACE : 0}
         style={styles.mainScroll}
-        contentContainerStyle={[styles.content, !wide && lines.length > 0 && { paddingBottom: CART_BAR_SPACE + 40 }]}
-        keyboardShouldPersistTaps="handled">
+        contentContainerStyle={[styles.content, !wide && lines.length > 0 && { paddingBottom: CART_BAR_SPACE + 40 }]}>
         <Text accessibilityRole="header" style={styles.title}>
           Sell
         </Text>
@@ -892,7 +891,7 @@ export default function SellScreen() {
           <Muted>Products without a barcode appear here as tiles. Search or scan to sell the rest.</Muted>
         )}
 
-      </ScrollView>
+      </KeyboardScroll>
 
       {wide ? (
         <View style={styles.sidePanel}>{cartContent}</View>
@@ -1014,7 +1013,7 @@ export default function SellScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-    </KeyboardAvoidingView>
+    </KeyboardView>
   );
 }
 

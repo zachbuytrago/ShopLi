@@ -1,6 +1,7 @@
 import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Card, Muted } from '@/components/ui';
 import { Colors, Fonts } from '@/constants/theme';
 import { CONTENT_WIDTH, FitButtonsContext, useWide, type ContentWidth } from '@/lib/layout';
@@ -33,17 +34,17 @@ export function Screen({
   const [footerHeight, setFooterHeight] = useState(0);
   const wide = useWide();
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding">
+    <KeyboardView style={styles.page}>
       <FitButtonsContext.Provider value={wide}>
-        <ScrollView
+        <KeyboardScroll
+          coveredBelow={footer ? footerHeight : 0}
           ref={scrollRef}
           style={styles.page}
           contentContainerStyle={[
             styles.content,
             wide && { width: '100%', maxWidth: CONTENT_WIDTH[width], padding: 24, alignSelf: 'center' },
             footer ? { paddingBottom: footerHeight + 24 } : null,
-          ]}
-          keyboardShouldPersistTaps="handled">
+          ]}>
           <View style={[styles.head, wide && styles.headWide]}>
             <Text accessibilityRole="header" style={styles.title}>
               {title}
@@ -51,7 +52,7 @@ export function Screen({
             {actions ? <View style={wide ? styles.actionsWide : styles.actions}>{actions}</View> : null}
           </View>
           {children}
-        </ScrollView>
+        </KeyboardScroll>
       </FitButtonsContext.Provider>
       {footer ? (
         // A negative top margin of its own height lays the footer over the scrolling page instead of under it.
@@ -62,7 +63,7 @@ export function Screen({
           {footer}
         </View>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardView>
   );
 }
 

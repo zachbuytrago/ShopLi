@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Modal, Pressable, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Modal, Pressable, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+
+import { KeyboardView } from '@/components/keyboard';
 
 /**
  * A bottom sheet where only the sheet slides up. The dim background fades in place (the built-in "slide"
@@ -37,14 +39,14 @@ export function BottomSheet({
 
   return (
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.root} behavior="padding">
+      <KeyboardView style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: progress }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={closeLabel} />
         </Animated.View>
         <Animated.View style={[style, { transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }]}>
           {children}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardView>
     </Modal>
   );
 }

@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { ProductCard } from '@/components/product-card';
 import { Button, Card, Field, Heading, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -60,8 +61,8 @@ export default function ScanScreen() {
   const shownProduct = result?.kind === 'found' ? (catalog.byId(result.product.id) ?? result.product) : null;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding">
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardView style={styles.page}>
+      <KeyboardScroll contentContainerStyle={styles.content}>
         <BarcodeScanner onScan={handleCode} paused={result !== null} />
 
         {result === null ? (
@@ -148,8 +149,8 @@ export default function ScanScreen() {
           </>
         ) : null}
         <View style={styles.spacer} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
+    </KeyboardView>
   );
 }
 

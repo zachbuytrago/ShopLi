@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
 import { Button, Card, ErrorText, Field, Heading, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -135,8 +136,8 @@ export default function CustomerScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <KeyboardView style={styles.flex}>
+      <KeyboardScroll contentContainerStyle={styles.page}>
         <Pressable accessibilityRole="link" onPress={() => router.navigate('/customers')}>
           <Text style={styles.back}>‹ Customers</Text>
         </Pressable>
@@ -259,8 +260,8 @@ export default function CustomerScreen() {
             loading={busy}
           />
         ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
+    </KeyboardView>
   );
 }
 

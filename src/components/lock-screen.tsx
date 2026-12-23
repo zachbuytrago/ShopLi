@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { KeyboardView } from '@/components/keyboard';
 import { Button, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAppLock } from '@/lib/app-lock';
@@ -65,21 +66,23 @@ export function LockScreen() {
 
   return (
     <View style={styles.cover} accessibilityViewIsModal>
-      <Text style={styles.title}>{active?.store.name ?? 'ShopLi'}</Text>
-      <Muted>Enter your 4-digit PIN</Muted>
-      <TextInput
-        value={text}
-        onChangeText={change}
-        keyboardType="number-pad"
-        secureTextEntry
-        maxLength={4}
-        autoFocus
-        editable={!waiting}
-        accessibilityLabel="PIN"
-        style={styles.input}
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button title="Forgot PIN? Sign out" variant="secondary" onPress={forgot} />
+      <KeyboardView style={styles.center}>
+        <Text style={styles.title}>{active?.store.name ?? 'ShopLi'}</Text>
+        <Muted>Enter your 4-digit PIN</Muted>
+        <TextInput
+          value={text}
+          onChangeText={change}
+          keyboardType="number-pad"
+          secureTextEntry
+          maxLength={4}
+          autoFocus
+          editable={!waiting}
+          accessibilityLabel="PIN"
+          style={styles.input}
+        />
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <Button title="Forgot PIN? Sign out" variant="secondary" onPress={forgot} />
+      </KeyboardView>
     </View>
   );
 }
@@ -94,11 +97,8 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 1000,
     backgroundColor: Colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    padding: 24,
   },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
   title: { fontSize: 24, fontWeight: '700', color: Colors.mocha, textAlign: 'center' },
   input: {
     width: 180,

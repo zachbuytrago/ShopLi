@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 
 import { CategoryButton, CategorySheet } from '@/components/category-picker';
+import { KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
 import { ProductCard } from '@/components/product-card';
 import { ProductThumb } from '@/components/product-photo';
@@ -95,7 +95,7 @@ export default function ProductsScreen() {
   const currency = active.store.currency;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding">
+    <KeyboardView style={styles.page}>
       <View style={styles.toolbar}>
         <View style={styles.titleBlock}>
           <Text accessibilityRole="header" style={styles.title}>
@@ -258,7 +258,7 @@ export default function ProductsScreen() {
           <Text style={styles.fabText}>Add product</Text>
         </Pressable>
       ) : null}
-    </KeyboardAvoidingView>
+    </KeyboardView>
   );
 }
 

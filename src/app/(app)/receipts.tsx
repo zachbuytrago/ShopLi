@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
 import { ReceiptView } from '@/components/receipt-view';
 import type { ScrollHandle } from '@/components/screen';
@@ -153,8 +154,8 @@ export default function ReceiptsScreen() {
   ] as const;
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior="padding">
-      <ScrollView ref={scrollRef} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
+    <KeyboardView style={styles.page}>
+      <KeyboardScroll ref={scrollRef} contentContainerStyle={[styles.content, wide && styles.contentWide]}>
         <Text accessibilityRole="header" style={styles.title}>
           Receipts
         </Text>
@@ -313,8 +314,8 @@ export default function ReceiptsScreen() {
             scrollRef.current?.scrollTo({ y: 0, animated: false });
           }}
         />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
+    </KeyboardView>
   );
 }
 

@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Colors } from '@/constants/theme';
 
 /** Shared frame for sign-in, sign-up and store setup: logo, title, and a centered card. */
@@ -15,11 +16,8 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <ScrollView
-        style={styles.flex}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled">
+    <KeyboardView style={styles.flex}>
+      <KeyboardScroll style={styles.flex} contentContainerStyle={styles.content}>
         <Image
           source={require('@/assets/images/logo.png')}
           style={styles.logo}
@@ -29,8 +27,8 @@ export function AuthShell({
         <Text style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         <View style={styles.column}>{children}</View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardScroll>
+    </KeyboardView>
   );
 }
 

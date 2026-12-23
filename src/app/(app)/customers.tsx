@@ -1,7 +1,8 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { KeyboardScroll, KeyboardView } from '@/components/keyboard';
 import { Pager, usePage } from '@/components/pager';
 import type { ScrollHandle } from '@/components/screen';
 import { Cell, Table, TableRow } from '@/components/table';
@@ -98,9 +99,9 @@ export default function CustomersScreen() {
   const totalOwed = rows.reduce((sum, c) => sum + Math.round(c.credit_balance * 100), 0) / 100;
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+    <KeyboardView style={styles.flex}>
       <FitButtonsContext.Provider value={wide}>
-        <ScrollView ref={scrollRef} contentContainerStyle={[styles.page, wide && styles.pageWide]} keyboardShouldPersistTaps="handled">
+        <KeyboardScroll ref={scrollRef} contentContainerStyle={[styles.page, wide && styles.pageWide]}>
           <View style={wide ? styles.headWide : null}>
             <Text accessibilityRole="header" style={styles.title}>
               Customers
@@ -183,9 +184,9 @@ export default function CustomersScreen() {
               scrollRef.current?.scrollTo({ y: 0, animated: false });
             }}
           />
-        </ScrollView>
+        </KeyboardScroll>
       </FitButtonsContext.Provider>
-    </KeyboardAvoidingView>
+    </KeyboardView>
   );
 }
 
