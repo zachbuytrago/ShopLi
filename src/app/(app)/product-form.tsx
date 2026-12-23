@@ -5,8 +5,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
 import { DraftPhotoPicker, ProductPhotoEditor, type DraftPhoto } from '@/components/product-photo';
-import { Screen } from '@/components/screen';
-import { Button, Card, ErrorText, Field, Muted } from '@/components/ui';
+import { Screen, type ScrollHandle } from '@/components/screen';
+import { Button, Card, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { useAuth, useCountStock } from '@/lib/auth';
 import { barcodeVariants } from '@/lib/barcode';
@@ -47,6 +47,10 @@ const EMPTY: FormState = {
   name: '', price: '', category: '', barcode: '', stock: '999', cost: '', lowLevel: '6', perPack: '', packCost: '', unit: 'pc',
 };
 
+/** The message floating above the Save buttons. It leaves by itself, unless `stays` (something you must not miss). */
+type Note = { text: string; bad: boolean; stays: boolean };
+const NOTE_MS = 4000;
+
 /** What the barcode lookup found: a product already in your catalog, an Open Food Facts match, or nothing. */
 type Lookup =
   | { code: string; status: 'loading' }
@@ -82,9 +86,9 @@ export default function ProductFormScreen() {
 
   const [form, setForm] = useState<FormState>(EMPTY);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const [scanning, setScanning] = useState(false);
+  const [note, setNote] = useState<Note | null>(null);
+  const [camera, setCamera] = useState<'closed' | 'scanning' | 'paused'>('closed'); // paused: open, waiting for Scan again
+  const scroll = useRef<ScrollHandle>(null);
   const [categoryAuto, setCategoryAuto] = useState(true); // true until you type or pick a category yourself
   // A photo for a product that is not saved yet: taken, picked, or found online. Uploaded on save.
   const [draftPhoto, setDraftPhoto] = useState<DraftPhoto | null>(() =>
@@ -93,20 +97,34 @@ export default function ProductFormScreen() {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const lookupCode = useRef(''); // the barcode we last looked up, so a slow answer for an old code is ignored
+  // What the last lookup filled in, so scanning another barcode replaces it instead of keeping the wrong name.
+  const filled = useRef<{ name: string; categoryBefore: string } | null>(null);
+
+  useEffect(() => {
+    if (!note || note.stays) return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
 
   // Fill the form once the product we are editing or copying is available.
   const sourceId = source?.id;
   useEffect(() => {
     lookupCode.current = '';
+    filled.current = null;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: a different product clears the old barcode notice
     setLookup(null);
     if (source) {
-      const filled = fromProduct(source, catalog.categoryName(source.category_id));
-      setForm(editing ? filled : { ...filled, barcode: '', stock: EMPTY.stock }); // a copy gets its own barcode and stock
+      const values = fromProduct(source, catalog.categoryName(source.category_id));
+      setForm(editing ? values : { ...values, barcode: '', stock: EMPTY.stock }); // a copy gets its own barcode and stock
     } else {
       const name = params.name ?? '';
       const category = params.category || guessCategory(name, catalog.categories.map((c) => c.name)) || '';
       setForm({ ...EMPTY, barcode: params.barcode ?? '', name, category });
+      if (name) {
+        // The Scan screen already looked this barcode up and found the name.
+        filled.current = { name, categoryBefore: '' };
+        lookupCode.current = params.barcode ?? '';
+      }
       setDraftPhoto(params.photo ? { kind: 'online', url: params.photo } : null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,13 +158,13 @@ export default function ProductFormScreen() {
 
   const set = (key: keyof FormState) => (value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-    setSaved(null);
+    setNote(null);
   };
 
   // New products: the category follows the name until you choose one yourself.
   const suggestCategory = !source && categoryAuto;
   function setName(value: string) {
-    setSaved(null);
+    setNote(null);
     setForm((prev) => ({
       ...prev,
       name: value,
@@ -166,6 +184,17 @@ export default function ProductFormScreen() {
     const code = raw.trim();
     if (!code || code === lookupCode.current) return;
     lookupCode.current = code;
+    const last = filled.current;
+    filled.current = null;
+    if (last && !source) {
+      // A different barcode: take out what the one before it filled in, but keep anything you typed.
+      setForm((prev) =>
+        prev.name === last.name
+          ? { ...prev, name: '', category: suggestCategory ? last.categoryBefore : prev.category }
+          : prev,
+      );
+      setDraftPhoto((prev) => (prev?.kind === 'online' ? null : prev));
+    }
     for (const variant of barcodeVariants(code)) {
       const match = catalog.byBarcode(variant);
       if (match && match.id !== editing?.id) {
@@ -186,6 +215,7 @@ export default function ProductFormScreen() {
     }
     setLookup({ code, status: 'found', name: info.name, hasPhoto: Boolean(info.imageUrl) });
     setForm((prev) => {
+      if (!prev.name.trim()) filled.current = { name: info.name, categoryBefore: prev.category };
       const name = prev.name.trim() ? prev.name : info.name;
       const guessed = suggestCategory ? guessCategory(name, catalog.categories.map((c) => c.name), info.categories) : null;
       return { ...prev, name, category: guessed ?? prev.category };
@@ -216,8 +246,13 @@ export default function ProductFormScreen() {
     return err.message ?? 'Something went wrong. Please try again.';
   }
 
+  /** Something to fill in. It goes away by itself. */
+  const warn = (text: string) => setNote({ text, bad: true, stays: false });
+  /** A save that failed stays until you close it or change something. */
+  const fail = (e: unknown) => setNote({ text: friendly(e), bad: true, stays: true });
+
   async function save(addNext: boolean) {
-    setError(null);
+    setNote(null);
     const name = form.name.trim();
     const price = parseMoney(form.price);
     const cost = perPiece !== null ? perPiece : form.cost.trim() === '' ? 0 : parseMoney(form.cost);
@@ -227,18 +262,18 @@ export default function ProductFormScreen() {
     const perPack = form.perPack.trim() === '' ? null : parseWholeNumber(form.perPack);
     const packCost = form.packCost.trim() === '' ? null : parseMoney(form.packCost);
 
-    if (!name) return setError('Enter the product name.');
-    if (price === null) return setError('Enter the selling price, like 28 or 28.50.');
-    if (cost === null) return setError('The cost must be a price like 20 or 20.50.');
+    if (!name) return warn('Enter the product name.');
+    if (price === null) return warn('Enter the selling price, like 28 or 28.50.');
+    if (cost === null) return warn('The cost must be a price like 20 or 20.50.');
     if (stock === null) {
-      return setError(form.unit === 'pc' ? 'Stock is a whole number.' : 'Stock is a number like 12 or 12.5.');
+      return warn(form.unit === 'pc' ? 'Stock is a whole number.' : 'Stock is a number like 12 or 12.5.');
     }
-    if (lowLevel === null) return setError('Low-stock level is a whole number.');
-    if (perPack !== null && perPack < 1) return setError('Pieces per pack must be 1 or more.');
+    if (lowLevel === null) return warn('Low-stock level is a whole number.');
+    if (perPack !== null && perPack < 1) return warn('Pieces per pack must be 1 or more.');
     if ((perPack === null) !== (packCost === null)) {
-      return setError('Fill in both pieces per pack and pack cost, or leave both empty.');
+      return warn('Fill in both pieces per pack and pack cost, or leave both empty.');
     }
-    if (packCost === null && perPack !== null) return setError('Enter the pack cost.');
+    if (packCost === null && perPack !== null) return warn('Enter the pack cost.');
 
     setBusy(true);
     try {
@@ -333,11 +368,13 @@ export default function ProductFormScreen() {
         setDraftPhoto(null);
         setLookup(null);
         lookupCode.current = '';
-        setSaved(
+        filled.current = null;
+        setNote(
           photoFailed
-            ? `Saved “${name}”, but the photo could not be uploaded. Open the product to add it again.`
-            : `Saved “${name}”. Add the next one.`,
+            ? { text: `Saved “${name}”, but the photo could not be uploaded. Open the product to add it again.`, bad: true, stays: true }
+            : { text: `Saved “${name}”.`, bad: false, stays: false },
         );
+        scroll.current?.scrollTo({ y: 0, animated: true }); // back to the camera and the name
       } else if (photoFailed) {
         // Open the saved product so the photo can be tried again from there.
         router.replace({ pathname: '/product-form', params: { id: data.id } });
@@ -345,7 +382,7 @@ export default function ProductFormScreen() {
         router.navigate('/products');
       }
     } catch (e) {
-      setError(friendly(e));
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -354,7 +391,7 @@ export default function ProductFormScreen() {
   async function setArchived(archived: boolean) {
     if (!editing) return;
     setBusy(true);
-    setError(null);
+    setNote(null);
     const { data, error: updateError } = await supabase
       .from('products')
       .update({ is_archived: archived })
@@ -362,7 +399,7 @@ export default function ProductFormScreen() {
       .select()
       .single();
     setBusy(false);
-    if (updateError) return setError(friendly(updateError));
+    if (updateError) return fail(updateError);
     catalog.applyLocal(data);
     router.navigate('/products');
   }
@@ -374,7 +411,7 @@ export default function ProductFormScreen() {
   async function deleteProduct() {
     if (!editing) return;
     setBusy(true);
-    setError(null);
+    setNote(null);
     const { data, error: updateError } = await supabase
       .from('products')
       .update({ is_archived: true, is_deleted: true })
@@ -382,7 +419,7 @@ export default function ProductFormScreen() {
       .select()
       .single();
     setBusy(false);
-    if (updateError) return setError(friendly(updateError));
+    if (updateError) return fail(updateError);
     catalog.applyLocal(data);
     router.navigate('/products');
   }
@@ -392,17 +429,68 @@ export default function ProductFormScreen() {
     .filter((c) => c.name.toLowerCase() !== form.category.trim().toLowerCase())
     .slice(0, 6);
 
+  // Under the camera while it is open, otherwise under the barcode box.
+  const lookupNotice =
+    lookup && lookup.code === form.barcode.trim() ? (
+      <View style={[styles.notice, lookup.status === 'found' ? styles.noticeGood : lookup.status === 'loading' ? null : styles.noticeWarn]}>
+        {lookup.status === 'loading' ? (
+          <View style={styles.row}>
+            <ActivityIndicator color={Colors.mocha} />
+            <Text style={styles.noticeText}>Looking up this barcode online…</Text>
+          </View>
+        ) : lookup.status === 'found' ? (
+          <>
+            <Text style={styles.noticeTitle}>Found online: {lookup.name}</Text>
+            <Text style={styles.noticeText}>
+              {lookup.hasPhoto ? 'Name and photo filled in.' : 'Name filled in (no photo online).'}{' '}
+              Check them before saving.
+            </Text>
+            {form.name !== lookup.name ? (
+              <Pressable onPress={() => setName(lookup.name)} style={styles.hint}>
+                <Text style={styles.hintText}>Use this name instead</Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : lookup.status === 'missing' ? (
+          <>
+            <Text style={styles.noticeTitle}>Not found online</Text>
+            <Text style={styles.noticeText}>
+              Open Food Facts doesn’t know this barcode (or you’re offline). Type the name and take a photo yourself.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.noticeTitle}>Already in your catalog: {lookup.product.name}</Text>
+            <Text style={styles.noticeText}>
+              {lookup.product.is_archived ? 'It is archived. ' : ''}Two active products can’t share a barcode.
+            </Text>
+            <Pressable
+              onPress={() => router.replace({ pathname: '/product-form', params: { id: lookup.product.id } })}
+              style={styles.hint}>
+              <Text style={styles.hintText}>Open that product</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    ) : null;
+
   return (
     <Screen
+      scrollRef={scroll}
       title={editing ? 'Edit product' : params.copyFrom ? 'Duplicate product' : 'Add product'}
       footer={
         <>
-          {error ? (
-            <View style={styles.floatNote}>
-              <ErrorText message={error} />
-            </View>
+          {note ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${note.text} Tap to close.`}
+              accessibilityLiveRegion="polite"
+              onPress={() => setNote(null)}
+              style={styles.floatNote}>
+              <Text style={[styles.noteText, note.bad && styles.noteBad]}>{note.text}</Text>
+              <Ionicons name="close" size={20} color={Colors.grey} />
+            </Pressable>
           ) : null}
-          {saved ? <Text style={styles.saved}>{saved}</Text> : null}
           <View style={styles.row}>
             {!editing ? (
               <Pressable
@@ -427,15 +515,40 @@ export default function ProductFormScreen() {
           </View>
         </>
       }>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Cancel and go back to products"
-        onPress={() => router.navigate('/products')}
-        disabled={busy}
-        style={styles.back}>
-        <Ionicons name="chevron-back" size={22} color={Colors.terracotta} />
-        <Text style={styles.backText}>Cancel</Text>
-      </Pressable>
+      <View style={styles.topRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel and go back to products"
+          onPress={() => router.navigate('/products')}
+          disabled={busy}
+          style={styles.back}>
+          <Ionicons name="chevron-back" size={22} color={Colors.terracotta} />
+          <Text style={styles.backText}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setCamera((now) => (now === 'closed' ? 'scanning' : 'closed'))}
+          style={styles.scan}>
+          <Ionicons name={camera === 'closed' ? 'barcode-outline' : 'close'} size={20} color={Colors.mocha} />
+          <Text style={styles.scanText}>{camera === 'closed' ? 'Scan barcode' : 'Close camera'}</Text>
+        </Pressable>
+      </View>
+
+      {camera !== 'closed' ? (
+        <View style={styles.camera}>
+          <BarcodeScanner
+            height={190}
+            paused={camera === 'paused'}
+            onScan={(code) => {
+              setCamera('paused');
+              set('barcode')(code);
+              lookUpBarcode(code);
+            }}
+          />
+          {camera === 'paused' ? <Button title="Scan again" variant="secondary" onPress={() => setCamera('scanning')} /> : null}
+          {lookupNotice}
+        </View>
+      ) : null}
 
       <Card>
         <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
@@ -472,63 +585,7 @@ export default function ProductFormScreen() {
           keyboardType="number-pad"
           returnKeyType="search"
         />
-        {lookup && lookup.code === form.barcode.trim() ? (
-          <View style={[styles.notice, lookup.status === 'found' ? styles.noticeGood : lookup.status === 'loading' ? null : styles.noticeWarn]}>
-            {lookup.status === 'loading' ? (
-              <View style={styles.row}>
-                <ActivityIndicator color={Colors.mocha} />
-                <Text style={styles.noticeText}>Looking up this barcode online…</Text>
-              </View>
-            ) : lookup.status === 'found' ? (
-              <>
-                <Text style={styles.noticeTitle}>Found online: {lookup.name}</Text>
-                <Text style={styles.noticeText}>
-                  {lookup.hasPhoto ? 'Name and photo filled in from Open Food Facts.' : 'Name filled in from Open Food Facts (no photo online).'}{' '}
-                  Check them before saving.
-                </Text>
-                {form.name !== lookup.name ? (
-                  <Pressable onPress={() => setName(lookup.name)} style={styles.hint}>
-                    <Text style={styles.hintText}>Use this name instead</Text>
-                  </Pressable>
-                ) : null}
-              </>
-            ) : lookup.status === 'missing' ? (
-              <>
-                <Text style={styles.noticeTitle}>Not found online</Text>
-                <Text style={styles.noticeText}>
-                  Open Food Facts doesn’t know this barcode (or you’re offline). Type the name and take a photo yourself.
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={styles.noticeTitle}>Already in your catalog: {lookup.product.name}</Text>
-                <Text style={styles.noticeText}>
-                  {lookup.product.is_archived ? 'It is archived. ' : ''}Two active products can’t share a barcode.
-                </Text>
-                <Pressable
-                  onPress={() => router.replace({ pathname: '/product-form', params: { id: lookup.product.id } })}
-                  style={styles.hint}>
-                  <Text style={styles.hintText}>Open that product</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        ) : null}
-        {scanning ? (
-          <BarcodeScanner
-            height={220}
-            onScan={(code) => {
-              set('barcode')(code);
-              setScanning(false);
-              lookUpBarcode(code);
-            }}
-          />
-        ) : null}
-        <Button
-          title={scanning ? 'Close scanner' : 'Scan barcode'}
-          variant="secondary"
-          onPress={() => setScanning((on) => !on)}
-        />
+        {camera === 'closed' ? lookupNotice : null}
       </Card>
 
       <Card>
@@ -681,10 +738,21 @@ const styles = StyleSheet.create({
   unitShort: { fontSize: 16, fontWeight: '700', color: Colors.mocha },
   unitLabel: { fontSize: 11, color: Colors.grey },
   calc: { color: Colors.mocha, backgroundColor: Colors.cream, padding: 8, borderRadius: 8, fontSize: 14 },
-  saved: { color: Colors.mocha, backgroundColor: Colors.white, padding: 8, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: Colors.gold },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
-  back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, marginLeft: -6, marginBottom: -8 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -4 },
+  back: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginLeft: -6 },
   backText: { color: Colors.terracotta, fontSize: 16, fontWeight: '600' },
+  scan: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: Colors.highlight,
+  },
+  scanText: { color: Colors.mocha, fontSize: 15, fontWeight: '700' },
+  camera: { gap: 10 },
   pill: {
     minHeight: 52,
     paddingHorizontal: 22,
@@ -702,7 +770,18 @@ const styles = StyleSheet.create({
   pillOff: { opacity: 0.6 },
   pillPrimaryText: { color: Colors.white, fontSize: 16, fontWeight: '700' },
   pillSecondaryText: { color: Colors.terracotta, fontSize: 16, fontWeight: '700' },
-  floatNote: { backgroundColor: Colors.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: Colors.gold },
+  floatNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.white,
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: Colors.gold,
+  },
+  noteText: { flex: 1, color: Colors.mocha, fontSize: 14 },
+  noteBad: { color: Colors.danger, fontWeight: '600' },
   notice: { gap: 6, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.cream },
   noticeGood: { borderColor: '#4f7d4a', backgroundColor: '#eef5ec' },
   noticeWarn: { borderColor: Colors.amber, backgroundColor: '#fbf1dc' },
