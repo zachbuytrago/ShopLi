@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CategoryButton, CategorySheet } from '@/components/category-picker';
 import { Screen, type ScrollHandle } from '@/components/screen';
 import { Button, ErrorText, Field, Muted, Notice } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -26,6 +27,7 @@ export default function InventoryScreen() {
   const scrollRef = useRef<ScrollHandle>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [noCost, setNoCost] = useState(false); // only products whose cost price is still empty
   const [chosenSort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
   const sortKey = !counting && chosenSort.key === 'stock' ? 'name' : chosenSort.key; // that column is hidden
@@ -89,11 +91,28 @@ export default function InventoryScreen() {
       </View>
       <View style={styles.chips}>
         <Chip label="All" on={!category && !noCost} onPress={() => { setCategory(null); setNoCost(false); setPage(0); }} />
-        {catalog.categories.map((c) => (
-          <Chip key={c.id} label={c.name} on={category === c.id} onPress={() => { setCategory(c.id); setPage(0); }} />
-        ))}
         <Chip label={`No cost (${catalog.products.filter((p) => p.cost_price <= 0).length})`} on={noCost} onPress={() => { setNoCost((on) => !on); setPage(0); }} />
+        {catalog.categories.length > 0 ? (
+          <CategoryButton
+            selectedName={catalog.categoryName(category)}
+            onPress={() => setPickerOpen(true)}
+            onClear={() => { setCategory(null); setPage(0); }}
+            style={styles.category}
+          />
+        ) : null}
       </View>
+      <CategorySheet
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        categories={catalog.categories.map((c) => ({
+          key: c.id,
+          name: c.name,
+          count: catalog.products.filter((p) => p.category_id === c.id).length,
+        }))}
+        totalCount={catalog.products.length}
+        selected={category}
+        onSelect={(id) => { setCategory(id); setPage(0); }}
+      />
       <ErrorText message={error} />
       <Notice message={message} />
 
@@ -414,7 +433,8 @@ function RestockPanel({
 const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row' },
   search: { flex: 1, maxWidth: 420 },
-  chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  category: { flexGrow: 1, maxWidth: 320 },
   chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, justifyContent: 'center', backgroundColor: Colors.white },
   chipOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   chipText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },

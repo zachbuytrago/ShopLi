@@ -1,14 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { CategoryIcon } from '@/components/category-icon';
 import { Colors, Fonts, Layout } from '@/constants/theme';
+import { guessCategory } from '@/lib/auto-category';
 import { categoryLook } from '@/lib/category-look';
 
 export type PickerCategory = { key: string; name: string; count: number };
+
+const SEARCH_FROM = 9; // fewer categories than this are quicker to look through than to search
+const MOST_PILLS = 10; // more than this would fill the top of Sell with pills
+
+/** Categories whose name has the typed words, then the one a typed product belongs in ("kopiko" finds Coffee). */
+function findCategories(categories: PickerCategory[], typed: string) {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  const named = categories.filter((c) => words.every((word) => c.name.toLowerCase().includes(word)));
+  const guess = typed.trim().length < 3 ? null : guessCategory(typed, categories.map((c) => c.name));
+  return [...named, ...categories.filter((c) => c.name === guess && !named.includes(c))];
+}
 
 /** The category button: icon, name and chevron, tinted with the category's colour once one is chosen, with a ✕ to clear it. */
 export function CategoryButton({
@@ -67,21 +79,59 @@ export function CategorySheet({
   withAll?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+  const searchable = categories.length >= SEARCH_FROM;
   const items: { key: string | null; name: string | null; count: number }[] = [
-    ...(withAll ? [{ key: null, name: null, count: totalCount }] : []),
-    ...categories,
+    ...(withAll && !searching ? [{ key: null, name: null, count: totalCount }] : []),
+    ...(searching ? findCategories(categories, query) : categories),
   ];
+
+  function close() {
+    setQuery('');
+    onClose();
+  }
+
+  function choose(key: string | null) {
+    onSelect(key);
+    close();
+  }
+
   return (
-    <BottomSheet visible={visible} onClose={onClose} closeLabel="Close categories" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <BottomSheet visible={visible} onClose={close} closeLabel="Close categories" style={[styles.sheet, searchable && styles.sheetTall, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={styles.head}>
         <Text accessibilityRole="header" style={styles.title}>
           Categories
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close categories" onPress={onClose} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close categories" onPress={close} style={styles.close}>
           <Ionicons name="close" size={24} color={Colors.espresso} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.grid}>
+      {searchable ? (
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={20} color={Colors.grey} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={() => {
+              if (searching && items.length === 1) choose(items[0].key);
+            }}
+            placeholder="Search categories"
+            placeholderTextColor={Colors.placeholder}
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Search categories"
+            style={styles.searchInput}
+          />
+          {query ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear category search" onPress={() => setQuery('')} hitSlop={8} style={styles.searchClear}>
+              <Ionicons name="close-circle" size={20} color={Colors.placeholder} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      <ScrollView style={styles.list} contentContainerStyle={styles.grid} keyboardShouldPersistTaps="handled">
+        {items.length === 0 ? <Text style={styles.none}>No category matches “{query.trim()}”.</Text> : null}
         {items.map((item) => {
           const on = selected === item.key;
           return (
@@ -89,10 +139,7 @@ export function CategorySheet({
               key={item.key ?? '__all'}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              onPress={() => {
-                onSelect(item.key);
-                onClose();
-              }}
+              onPress={() => choose(item.key)}
               style={[styles.cell, on && styles.cellOn]}>
               {item.name === null ? (
                 <View style={styles.allIcon}>
@@ -130,13 +177,13 @@ type BarProps = {
   showBest: boolean;
   bestOn: boolean;
   onToggleBest: () => void;
-  /** 900 px and up on the web: wrapped pills instead of the sheet. */
+  /** 900 px and up on the web: wrapped pills instead of the sheet, as long as they are few. */
   wide: boolean;
 };
 
 /**
  * Sell's category filter. On a phone it is one row that never scrolls: a Best sellers pill and a category
- * button that opens a sheet with every category. On a wide browser window it is a set of wrapped pills.
+ * button that opens a sheet with every category. On a wide browser window it is a set of wrapped pills, until there are too many.
  */
 export function CategoryBar({ categories, totalCount, selected, onSelect, showBest, bestOn, onToggleBest, wide }: BarProps) {
   const [open, setOpen] = useState(false);
@@ -151,7 +198,7 @@ export function CategoryBar({ categories, totalCount, selected, onSelect, showBe
     </Pressable>
   ) : null;
 
-  if (wide) {
+  if (wide && categories.length <= MOST_PILLS) {
     return (
       <View style={styles.wrap}>
         {bestPill}
@@ -176,7 +223,7 @@ export function CategoryBar({ categories, totalCount, selected, onSelect, showBe
   return (
     <View style={styles.row}>
       {bestPill}
-      <CategoryButton selectedName={selectedName} onPress={() => setOpen(true)} onClear={() => onSelect(null)} style={styles.grow} />
+      <CategoryButton selectedName={selectedName} onPress={() => setOpen(true)} onClear={() => onSelect(null)} style={wide ? styles.growWide : styles.grow} />
       <CategorySheet
         visible={open}
         onClose={() => setOpen(false)}
@@ -193,6 +240,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grow: { flex: 1 },
+  growWide: { width: 320 },
   pill: {
     minHeight: Layout.minTapTarget,
     paddingHorizontal: 12,
@@ -221,7 +269,22 @@ const styles = StyleSheet.create({
   selectorMain: { flex: 1, minHeight: Layout.minTapTarget, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 10 },
   selectorText: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.mocha },
   clear: { width: 40, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
-  sheet: { maxHeight: '80%', backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  sheet: { width: '100%', maxWidth: 720, alignSelf: 'center', maxHeight: '80%', backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  sheetTall: { height: '80%' }, // stays the same size while the search makes the list shorter
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.cream,
+  },
+  searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  searchClear: { padding: 4 },
+  list: { flexShrink: 1 },
+  none: { fontSize: 15, color: Colors.grey, paddingVertical: 12 },
   head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingTop: 12 },
   title: { flex: 1, fontSize: 26, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.mocha },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
