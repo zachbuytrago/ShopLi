@@ -24,7 +24,7 @@ const LOOKS: [words: string, look: CategoryLook][] = [
   ['fabric conditioner, fabcon, softener', { ...PURPLE, icon: 'shirt' }],
   ['dishwashing, dish, dishwasher', { ...TEAL, icon: 'dishes' }],
   ['cooking oil, oil, mantika', { ...YELLOW, icon: 'oil' }],
-  ['pet, dog, cat', { ...BROWN, icon: 'paw' }],
+  ['pet, dog, cat, feeds', { ...BROWN, icon: 'paw' }],
   ['canned, can, can goods, delata', { ...GREY, icon: 'can' }],
   ['diaper, baby', { ...PINK, icon: 'baby' }],
   ['laundry, detergent, washing', { ...BLUE, icon: 'laundry' }],

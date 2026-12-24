@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { BarcodeScanner } from '@/components/barcode-scanner';
 import { DraftPhotoPicker, ProductPhotoEditor, type DraftPhoto } from '@/components/product-photo';
+import { CategoryIcon } from '@/components/category-icon';
 import { Screen, type ScrollHandle } from '@/components/screen';
 import { Button, Card, Field, Muted } from '@/components/ui';
 import { Colors } from '@/constants/theme';
@@ -13,7 +14,7 @@ import { barcodeVariants } from '@/lib/barcode';
 import { useCatalog } from '@/lib/catalog';
 import { currencySymbol, money, parseMoney, parseQuantity, parseWholeNumber } from '@/lib/format';
 import { guessCategory, storeCategory } from '@/lib/auto-category';
-import { lookUpProduct } from '@/lib/library';
+import { libraryPhoto, loadLibrary, lookUpProduct, nameKey, searchLibrary, type Library, type LibraryItem } from '@/lib/library';
 import { setProductPhoto, setProductPhotoFromUrl } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { ProductRow } from '@/lib/types';
@@ -96,6 +97,8 @@ export default function ProductFormScreen() {
   );
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [library, setLibrary] = useState<Library | null>(null);
+  const [typingName, setTypingName] = useState(false); // library names are offered while you type a name yourself
   const lookupCode = useRef(''); // the barcode we last looked up, so a slow answer for an old code is ignored
   // What the last lookup filled in, so scanning another barcode replaces it instead of keeping the wrong name.
   const filled = useRef<{ name: string; categoryBefore: string } | null>(null);
@@ -170,6 +173,23 @@ export default function ProductFormScreen() {
       name: value,
       ...(suggestCategory ? { category: guessCategory(value, catalog.categories.map((c) => c.name)) ?? '' } : {}),
     }));
+  }
+  function typeName(value: string) {
+    setName(value);
+    setTypingName(true);
+    if (!library && !source) loadLibrary().then(setLibrary, () => undefined); // no library, no suggestions
+  }
+  /** Fills in a product from the library. The barcode you scanned stays, since the library didn't know it. */
+  function fillFrom(item: LibraryItem) {
+    setTypingName(false);
+    setNote(null);
+    setForm((prev) => ({
+      ...prev,
+      name: item.name,
+      category: suggestCategory && item.category ? storeCategory(item.category, catalog.categories.map((c) => c.name)) : prev.category,
+    }));
+    const url = libraryPhoto(item, 400);
+    setDraftPhoto((prev) => (prev?.kind === 'picked' ? prev : url ? { kind: 'online', url } : null));
   }
   function setCategory(value: string) {
     setCategoryAuto(false);
@@ -434,6 +454,14 @@ export default function ProductFormScreen() {
     .filter((c) => c.name.toLowerCase() !== form.category.trim().toLowerCase())
     .slice(0, 6);
 
+  const typedName = form.name.trim();
+  const suggestions =
+    library && !source && typingName && typedName.length >= 2
+      ? searchLibrary(library, typedName, 12)
+          .filter((item) => !catalog.products.some((product) => nameKey(product.name) === item.key))
+          .slice(0, 5)
+      : [];
+
   // Under the camera while it is open, otherwise under the barcode box.
   const lookupNotice =
     lookup && lookup.code === form.barcode.trim() ? (
@@ -460,7 +488,7 @@ export default function ProductFormScreen() {
           <>
             <Text style={styles.noticeTitle}>Not found</Text>
             <Text style={styles.noticeText}>
-              It is not in the product library or on Open Food Facts (or you’re offline). Type the name and take a photo yourself.
+              It is not in the product library or on Open Food Facts (or you’re offline). Start typing its name: if the library has it under another barcode, you can pick it.
             </Text>
           </>
         ) : (
@@ -556,7 +584,25 @@ export default function ProductFormScreen() {
       ) : null}
 
       <Card>
-        <Field label="Name *" value={form.name} onChangeText={setName} placeholder="Sardines 155g" />
+        <Field label="Name *" value={form.name} onChangeText={typeName} placeholder="Sardines 155g" autoCorrect={false} />
+        {suggestions.length > 0 ? (
+          <View style={styles.suggestions}>
+            <Text style={styles.suggestTitle}>From the product library</Text>
+            {suggestions.map((item) => (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Use ${item.name}`}
+                onPress={() => fillFrom(item)}
+                style={styles.suggestion}>
+                <CategoryIcon name={item.category} size={32} />
+                <Text style={styles.suggestName} numberOfLines={2}>
+                  {item.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         <Field
           label={form.unit === 'pc' ? 'Selling price *' : `Selling price per ${form.unit} *`}
           value={form.price}
@@ -725,6 +771,10 @@ const styles = StyleSheet.create({
   hints: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   hint: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white },
   hintText: { color: Colors.mocha, fontSize: 13, fontWeight: '600' },
+  suggestions: { borderRadius: 12, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white, overflow: 'hidden' },
+  suggestTitle: { fontSize: 13, color: Colors.grey, paddingHorizontal: 12, paddingTop: 8 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 6 },
+  suggestName: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.espresso },
   hintOn: { backgroundColor: Colors.mocha, borderColor: Colors.mocha },
   hintTextOn: { color: Colors.white },
   units: { flexDirection: 'row', gap: 6 },

@@ -215,7 +215,7 @@ const RULES: Rule[] = [
   {
     name: 'Baking and cooking needs',
     aliases: ['baking', 'cooking needs'],
-    brands: /(?<![a-z0-9])(?:crispy fry|goodnom|coco mama|maya|white king|mr\.? gulaman|ferna|calumet|angel (?:krem\w*|apc|all)|nestl[eé] (?:all purpose|cream|table cream)|alaska crema)(?![a-z0-9])/i,
+    brands: /(?<![a-z0-9])(?:crispy fry|goodnom|coco mama|maya (?!cash)|white king|mr\.? gulaman|ferna|calumet|angel (?:krem\w*|apc|all)|nestl[eé] (?:all purpose|cream|table cream)|alaska crema)(?![a-z0-9])/i,
     words: /(?<![a-z0-9])(?:bread ?crumbs|breading|breeding|flour|corn ?starch|baking (?:powder|soda)|yeast|gulaman|gelatin|agar\S*|hot ?cakes?|(?:hot)?cake mix|pancake mix|fresh gata|gata|coconut (?:milk|cream)|vanilla extract|food colou?r\w*|all.?purpose cream|whipping cream|sago|tapioca|kaong|nata de coco|macapuno|ube halaya|chocolate syrup|choco syrup|sprinkles|desiccated|panko|kremdensada|topping)(?![a-z0-9])/i,
     off: ['en:flours', 'en:baking-powders', 'en:coconut-milks', 'en:thickeners', 'en:creams', 'en:baking-decorations'],
   },
@@ -310,7 +310,7 @@ const RULES: Rule[] = [
   {
     name: 'Household',
     aliases: ['household', 'home', 'gamit'],
-    brands: /(?<![a-z0-9])(?:eveready|energizer|mighty bond|liwanag)(?![a-z0-9])/i,
+    brands: /(?<![a-z0-9])(?:eveready|energizer|mighty bond|firefly|omni|glad cling|liwanag)(?![a-z0-9])/i,
     words: /(?<![a-z0-9])(?:batter(?:y|ies)|candles?|kandila|matches|posporo|lighters?|bulbs?|charcoal|uling|kerosene|butane|rubber bands?|safety pins?|sewing \w+|needles?|thread|super glue|slippers|tsinelas|paper plates?|(?:plastic|styro|paper) (?:cups?|spoons?|forks?|bags?|labo)|ice bags?|straws?|toothpicks?|foil|barbecue sticks?|umbrella|padlock)(?![a-z0-9])/i,
     off: ['en:batteries', 'en:candles'],
   },
@@ -320,9 +320,16 @@ const RULES: Rule[] = [
     words: /(?<![a-z0-9])(?:notebooks?|ball ?pens?|pens?|pencils?|(?:pad|bond|colored|manila) papers?|crayons?|erasers?|sharpener|glue|scotch tape|tape|folders?|envelopes?|cartolina|scissors|ruler|marker)(?![a-z0-9])/i,
   },
   {
+    name: 'Pet food',
+    aliases: ['pet', 'dog', 'cat food'],
+    brands: /(?<![a-z0-9])(?:pedigree|whiskas|aozi|top breed|vitality dog|princess cat|powercat|cuties catz|b-?meg)(?![a-z0-9])/i,
+    words: /(?<![a-z0-9])(?:(?:dog|cat|bird|pet) (?:food|seed|litter|treats?|soap)|chicken feeds|special cat)(?![a-z0-9])/i,
+    off: ['en:pet-food', 'en:dog-food', 'en:cat-food'],
+  },
+  {
     name: 'Load and services',
     aliases: ['load', 'services'],
-    brands: /(?<![a-z0-9])(?:gcash)(?![a-z0-9])/i,
+    brands: /(?<![a-z0-9])(?:gcash|maya cash)(?![a-z0-9])/i,
     words: /(?<![a-z0-9])(?:load|cash (?:in|out)|charging|printing|photocopy|prepaid)(?![a-z0-9])/i,
   },
 ];

@@ -1,6 +1,6 @@
-// The Product library: about 5,500 products sold in the Philippines, kept inside the app so it works without a
-// signal and needs no database space. Barcodes, names and photos come from Open Food Facts, Open Beauty Facts and
-// Open Products Facts (Open Database License, photos CC BY-SA). Goods without a barcode were added by hand.
+// The Product library: about 11,600 products sold in the Philippines, kept inside the app so it works without a
+// signal and needs no database space. Barcodes, names and photos come from Open Food Facts, Open Beauty Facts,
+// Open Products Facts and Open Pet Food Facts (Open Database License, photos CC BY-SA). Goods without a barcode were added by hand.
 import { Platform } from 'react-native';
 
 import { loadList, saveList } from '@/lib/catalog-cache';
@@ -35,7 +35,7 @@ export const nameKey = (name: string) => plain(name).replace(/[^a-z0-9]/g, '');
 
 const noZeros = (barcode: string) => barcode.replace(/^0+/, ''); // scanners add or drop zeros in front
 
-const PHOTO_HOSTS: Record<string, string> = { f: 'food', b: 'beauty', p: 'products' };
+const PHOTO_HOSTS: Record<string, string> = { f: 'food', b: 'beauty', p: 'products', t: 'petfood' };
 
 /** "fen.20" for barcode 4801981116072 -> https://images.openfoodfacts.org/images/products/480/198/111/6072/front_en.20 */
 function photoBase(short: string | undefined, barcode: string | undefined): string | null {
@@ -46,6 +46,18 @@ function photoBase(short: string | undefined, barcode: string | undefined): stri
 
 /** The link to an item's photo: 100 for a list, 400 to keep as the product's own photo. */
 export const libraryPhoto = (item: LibraryItem, size: 100 | 400) => (item.photo ? `${item.photo}.${size}.jpg` : null);
+
+/** Items whose name has every typed word at the start of a word, the likeliest first: "arg corn" finds Argentina Corned Beef. */
+export function searchLibrary(library: Library, typed: string, limit: number): LibraryItem[] {
+  const words = plain(typed).split(/[^a-z0-9&%]+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const found: LibraryItem[] = [];
+  for (const item of library.items) {
+    const name = ` ${plain(item.name).replace(/[^a-z0-9&%]+/g, ' ')}`;
+    if (words.every((word) => name.includes(` ${word}`)) && found.push(item) === limit) break;
+  }
+  return found;
+}
 
 let loading: Promise<Library> | null = null;
 

@@ -14,7 +14,7 @@ export type FoodInfo = {
 // so on the web this header is simply dropped; the phone app sends it.
 const USER_AGENT = process.env.EXPO_PUBLIC_OFF_USER_AGENT ?? 'ShopLi/1.0';
 
-/** Looks up a barcode on Open Food Facts. Returns null when it is unknown or the lookup fails. */
+/** Looks up a barcode on Open Food Facts and its sister lists. Returns null when it is unknown or the lookup fails. */
 export async function lookupOpenFoodFacts(barcode: string): Promise<FoodInfo | null> {
   if (!/^\d{6,14}$/.test(barcode)) return null; // not a product barcode (it could be a QR code)
   const controller = new AbortController();
@@ -22,7 +22,8 @@ export async function lookupOpenFoodFacts(barcode: string): Promise<FoodInfo | n
   try {
     const url =
       `https://world.openfoodfacts.org/api/v2/product/${barcode}.json` +
-      '?fields=product_name,product_name_en,generic_name,abbreviated_product_name,brands,quantity,image_front_url,image_front_small_url,categories_tags';
+      '?product_type=all' + // also looks among soaps, medicine, pet food and house goods
+      '&fields=product_name,product_name_en,generic_name,abbreviated_product_name,brands,quantity,image_front_url,image_front_small_url,categories_tags';
     const response = await fetch(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
       signal: controller.signal,
