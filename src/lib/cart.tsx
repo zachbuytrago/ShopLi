@@ -10,6 +10,8 @@ type CartState = {
   setQty: (productId: string, qty: number) => void;
   remove: (productId: string) => void;
   clear: () => void;
+  /** Puts back lines from before a clear. Anything added since then stays. */
+  restore: (before: CartLine[]) => void;
 };
 
 const CartContext = createContext<CartState | null>(null);
@@ -46,9 +48,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => setLines([]), []);
 
+  const restore = useCallback((before: CartLine[]) => {
+    setLines((now) => [...before, ...now.filter((line) => !before.some((old) => old.productId === line.productId))]);
+  }, []);
+
   const value = useMemo<CartState>(
-    () => ({ lines, count: lines.reduce((n, line) => n + line.qty, 0), add, setQty, remove, clear }),
-    [lines, add, setQty, remove, clear],
+    () => ({ lines, count: lines.reduce((n, line) => n + line.qty, 0), add, setQty, remove, clear, restore }),
+    [lines, add, setQty, remove, clear, restore],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -103,11 +103,20 @@ export default function SellScreen() {
   const [customerSearch, setCustomerSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState<string | null>(null); // the waiting sale asked about before it is discarded
   // The reference of the sale being rung up. It stays the same until that sale is finished, so a second tap
   // on Charge can never record it twice. `sent` is the sale we got no clear answer about.
   const saleRef = useRef<string | null>(null);
   const unclear = useRef<{ sent: string } | null>(null);
   const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+
+  // An emptied cart (Clear, or the last item taken out) is a new customer: nothing typed for the last one may stay.
+  const cartEmpty = cart.lines.length === 0;
+  const [wasEmpty, setWasEmpty] = useState(cartEmpty);
+  if (cartEmpty !== wasEmpty) {
+    setWasEmpty(cartEmpty);
+    if (cartEmpty) resetPayment();
+  }
 
   const storeId = active?.store.id;
   const store = active?.store;
@@ -454,11 +463,34 @@ export default function SellScreen() {
     unclear.current = null;
     cart.clear();
     setSheetOpen(false);
+    resetPayment();
+  }
+
+  /** Forgets the discount, the cash received and who is paying how. */
+  function resetPayment() {
     setDiscountText('');
     setDiscountOpen(false);
     setTenderedText('');
     setCustomerId(null);
+    setCustomerSearch('');
     setMethod('cash');
+    setError(null);
+  }
+
+  /** The Clear button. Undo brings back the items and everything typed for them. saleRef and unclear stay as they
+   *  are: they are what stops a sale we got no answer about from being recorded twice. */
+  function clearCart() {
+    const before = cart.lines;
+    cart.clear();
+    setSheetOpen(false);
+    showBar('Cart cleared', () => {
+      cart.restore(before);
+      setDiscountText(discountText);
+      setDiscountOpen(discountOpen);
+      setTenderedText(tenderedText);
+      setCustomerId(customerId);
+      setMethod(method);
+    });
   }
 
   function openSheet() {
@@ -492,10 +524,7 @@ export default function SellScreen() {
               {lines.length > 0 ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => {
-                    cart.clear();
-                    setSheetOpen(false);
-                  }}
+                  onPress={clearCart}
                   style={styles.sheetClear}>
                   <Text style={styles.sheetClearText}>Clear</Text>
                 </Pressable>
@@ -800,11 +829,27 @@ export default function SellScreen() {
                   {money(sale.total, currency)} · {sale.itemCount} item{sale.itemCount === 1 ? '' : 's'} · {PAYMENT_LABEL[sale.method]} ·{' '}
                   {timeAgo(sale.createdAt)}
                 </Text>
-                {sale.status === 'failed' ? (
+                {sale.status === 'failed' && discarding === sale.clientRef ? (
+                  <>
+                    <Text style={styles.pendingError}>Could not be recorded: {sale.error}</Text>
+                    {/* As tall as the button it replaces, so a quick second tap lands on Keep, never on discard */}
+                    <View style={styles.discardAsk}>
+                      <Text style={styles.matchName}>Discard this {money(sale.total, currency)} sale? This cannot be undone.</Text>
+                    </View>
+                    <Button title="Keep the sale" variant="secondary" onPress={() => setDiscarding(null)} />
+                    <Button
+                      title="Yes, discard it"
+                      onPress={() => {
+                        setDiscarding(null);
+                        sync.discard(sale.clientRef);
+                      }}
+                    />
+                  </>
+                ) : sale.status === 'failed' ? (
                   <>
                     <Text style={styles.pendingError}>Could not be recorded: {sale.error}</Text>
                     <Button title="Try again" variant="secondary" onPress={() => sync.retry(sale.clientRef)} />
-                    <Button title="Discard this sale" variant="secondary" onPress={() => sync.discard(sale.clientRef)} />
+                    <Button title="Discard this sale" variant="secondary" onPress={() => setDiscarding(sale.clientRef)} />
                   </>
                 ) : (
                   <Muted>Sends by itself when there is signal.</Muted>
@@ -1190,6 +1235,7 @@ const styles = StyleSheet.create({
   footerShort: { color: Colors.danger },
   footerButton: { minWidth: 150 },
   pendingCard: { borderWidth: 2, borderColor: Colors.amber, gap: 10 },
+  discardAsk: { minHeight: Layout.minTapTarget, justifyContent: 'center' },
   pendingError: { color: Colors.danger, fontSize: 14 },
   title: { fontSize: 32, lineHeight: 38, fontFamily: Fonts.heading, color: Colors.mocha },
   searchRow: { flexDirection: 'row', gap: 8 },
