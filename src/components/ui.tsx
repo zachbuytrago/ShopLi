@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: Layout.minTapTarget,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 12,
     backgroundColor: Colors.cream,
     paddingHorizontal: 12,
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 12,
     backgroundColor: Colors.cream,
     paddingHorizontal: 12,

@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     width: 180,
     minHeight: 56,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 12,
     backgroundColor: Colors.white,
     textAlign: 'center',

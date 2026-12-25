@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 10,
     paddingHorizontal: 12,
     fontSize: 15,

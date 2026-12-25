@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     backgroundColor: Colors.white,
   },
   searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },

@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   priceInput: {
     minHeight: Layout.minTapTarget,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 8,
     backgroundColor: Colors.cream,
     paddingHorizontal: 12,

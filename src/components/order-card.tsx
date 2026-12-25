@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   find: {
     minHeight: Layout.minTapTarget,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 8,
     paddingHorizontal: 12,
     fontSize: 15,
