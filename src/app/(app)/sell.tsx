@@ -548,7 +548,7 @@ export default function SellScreen() {
                   <ProductThumb path={product.image_path} size={44} categoryName={catalog.categoryName(product.category_id)} />
                   <View style={styles.cartLineBody}>
                     <View style={styles.cartLineTop}>
-                      <Text style={styles.lineName} numberOfLines={2}>
+                      <Text style={styles.lineName}>
                         {product.name}
                       </Text>
                       <Text style={styles.lineTotal}>{money(Math.round(price * qty * 100) / 100, currency)}</Text>
@@ -800,7 +800,7 @@ export default function SellScreen() {
                 style={styles.resultRow}>
                 <CategoryIcon name={catalog.categoryName(product.category_id)} size={40} />
                 <View style={styles.resultText}>
-                  <Text style={styles.matchName} numberOfLines={1}>
+                  <Text style={styles.matchName}>
                     {product.name}
                   </Text>
                   <Text style={styles.matchMeta}>
@@ -914,7 +914,8 @@ export default function SellScreen() {
                           ) : null}
                         </View>
                         <View style={styles.tileText}>
-                          <Text style={styles.tileName} numberOfLines={2}>
+                          {/* never cut: the size is at the end of the name, and it is what tells two products apart */}
+                          <Text style={styles.tileName}>
                             {product.name}
                           </Text>
                           <Text style={[styles.tilePrice, out && styles.tileOutText]}>
@@ -1131,7 +1132,7 @@ function ScaleTile({
           springTo(1);
           props.onPressOut?.(event);
         }}
-        style={({ pressed }) => pressed && styles.tilePressed}>
+        style={({ pressed }) => [styles.tilePress, pressed && styles.tilePressed]}>
         {children}
       </Pressable>
     </Animated.View>
@@ -1271,6 +1272,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.gold,
   },
@@ -1281,6 +1283,7 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 14, borderWidth: 1, borderColor: Colors.gold, backgroundColor: Colors.white, overflow: 'hidden' },
   tileOn: { borderColor: Colors.terracotta, borderWidth: 2 },
   tileOut: { opacity: 0.5 },
+  tilePress: { flexGrow: 1 }, // the whole tile takes a tap, also when a longer name beside it makes the row taller
   tilePressed: { opacity: 0.85 },
   tileMedia: { height: MEDIA_HEIGHT, backgroundColor: Colors.cream, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileBadge: {
