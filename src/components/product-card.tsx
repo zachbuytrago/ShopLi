@@ -101,7 +101,7 @@ export function ProductCard({
       <View style={styles.topRow}>
         <ProductThumb path={product.image_path} categoryName={categoryName} size={48} />
         <View style={styles.flex}>
-          <Text style={styles.name} numberOfLines={2}>
+          <Text style={styles.name}>
             {product.name}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>

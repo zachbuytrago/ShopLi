@@ -315,7 +315,7 @@ function ProductListRow({
       style={({ pressed }) => [styles.row, open && styles.rowOpen, pressed && styles.rowPressed]}>
       <ProductThumb path={product.image_path} categoryName={categoryName} size={40} />
       <View style={styles.rowText}>
-        <Text style={styles.rowName} numberOfLines={1}>
+        <Text style={styles.rowName}>
           {product.name}
         </Text>
         <Text
@@ -402,6 +402,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
+    paddingVertical: 10,
     backgroundColor: Colors.white,
     borderBottomWidth: 1,
     borderBottomColor: Colors.cream,
