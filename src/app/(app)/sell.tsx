@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Modal,
   Platform,
@@ -933,8 +934,23 @@ export default function SellScreen() {
               <Muted>{bestOn ? 'No best sellers in this category yet. Turn off Best sellers to see everything.' : 'Nothing in this category.'}</Muted>
             ) : null}
           </View>
-        ) : (
+        ) : catalog.products.length > 0 ? (
           <Muted>Products without a barcode appear here as tiles. Search or scan to sell the rest.</Muted>
+        ) : catalog.syncing ? (
+          <View style={styles.loading} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={Colors.terracotta} />
+            <Muted>Loading products…</Muted>
+          </View>
+        ) : catalog.error ? (
+          <View style={styles.gap}>
+            <Muted>The products could not be loaded. Check your connection, then try again.</Muted>
+            <Button title="Try again" variant="secondary" onPress={catalog.sync} />
+          </View>
+        ) : (
+          <View style={styles.gap}>
+            <Muted>{isCashier ? 'No products yet. Ask the owner to add some.' : 'No products yet. Add your first one to start selling.'}</Muted>
+            {isCashier ? null : <Button title="Add product" onPress={() => router.navigate('/product-form')} />}
+          </View>
         )}
 
       </KeyboardScroll>
@@ -1176,6 +1192,7 @@ const styles = StyleSheet.create({
   hitText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
   content: { padding: 20, gap: 16, paddingBottom: 40 },
   gap: { gap: 12 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cartBarWrap: { position: 'absolute', left: 12, right: 12, bottom: 12, alignItems: 'center' },
   cartBar: {
     width: '100%',
@@ -1249,7 +1266,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     backgroundColor: Colors.white,
   },
   searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
@@ -1357,7 +1374,7 @@ const styles = StyleSheet.create({
   cartLineBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   lineName: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '600', color: Colors.espresso },
   lineTotal: { fontSize: 16, lineHeight: 20, fontWeight: '800', color: Colors.ink },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepBtn: {
     width: 40,
     height: 40,
@@ -1369,12 +1386,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.cream,
   },
   stepBtnRemove: { backgroundColor: Colors.white },
-  weightBox: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 190 },
+  weightBox: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 190 },
   weightInput: {
-    minWidth: 80,
+    width: 84,
     minHeight: 40,
     borderWidth: 1,
-    borderColor: Colors.gold,
+    borderColor: Colors.inputBorder,
     borderRadius: 8,
     backgroundColor: Colors.cream,
     paddingHorizontal: 10,

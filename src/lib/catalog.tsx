@@ -52,7 +52,7 @@ export function CatalogProvider({ storeId, children }: { storeId: string; childr
   const [rows, setRows] = useState<Map<string, ProductRow>>(new Map());
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [members, setMembers] = useState<Record<string, string>>({});
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState(true); // the first sync starts as soon as this opens
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const running = useRef(false);
