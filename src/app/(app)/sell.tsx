@@ -620,7 +620,6 @@ export default function SellScreen() {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setDiscountOpen(true)}
-                      hitSlop={6}
                       style={styles.addDiscount}>
                       <Text style={styles.addDiscountText}>+ Add discount</Text>
                     </Pressable>
@@ -908,9 +907,10 @@ export default function SellScreen() {
                               accessibilityRole="button"
                               accessibilityLabel={`Take one ${product.name} out of the cart`}
                               onPress={() => takeOne(product.id)}
-                              hitSlop={6}
                               style={styles.tileMinus}>
-                              <Ionicons name="remove" size={22} color={Colors.espresso} />
+                              <View style={styles.tileMinusCircle}>
+                                <Ionicons name="remove" size={22} color={Colors.espresso} />
+                              </View>
                             </Pressable>
                           ) : null}
                         </View>
@@ -976,11 +976,11 @@ export default function SellScreen() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Undo"
-                      hitSlop={8}
                       onPress={() => {
                         bar.undo?.();
                         setBar(null);
-                      }}>
+                      }}
+                      style={styles.cartBarUndoTap}>
                       <Text style={styles.cartBarUndo}>Undo</Text>
                     </Pressable>
                   ) : null}
@@ -1215,9 +1215,11 @@ const styles = StyleSheet.create({
   },
   cartBarInfo: { flex: 1, minHeight: 48, justifyContent: 'center' },
   cartBarCount: { fontSize: 13, color: Colors.grey },
-  cartBarNote: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cartBarNote: { zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   cartBarNoteText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.terracotta },
-  cartBarUndo: { fontSize: 13, fontWeight: '800', color: Colors.terracotta, textDecorationLine: 'underline' },
+  // 48 to tap: the extra room reaches over the empty space beside the total, without moving anything
+  cartBarUndoTap: { paddingTop: 8, paddingBottom: 24, paddingHorizontal: 12, marginTop: -8, marginBottom: -24, marginHorizontal: -12 },
+  cartBarUndo: { lineHeight: 17, fontSize: 13, fontWeight: '800', color: Colors.terracotta, textDecorationLine: 'underline' },
   cartBarTotal: { fontSize: 28, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.ink },
   cartBarCharge: {
     minHeight: 48,
@@ -1234,13 +1236,13 @@ const styles = StyleSheet.create({
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
   sheetTitle: { flex: 1, fontSize: 26, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.mocha },
   sheetCount: { fontSize: 14, fontWeight: '400', color: Colors.grey },
-  sheetClear: { minHeight: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.cream, justifyContent: 'center' },
+  sheetClear: { minHeight: Layout.minTapTarget, paddingHorizontal: 12, borderRadius: 10, backgroundColor: Colors.cream, justifyContent: 'center' },
   sheetClearText: { fontSize: 14, fontWeight: '600', color: Colors.mocha },
-  sheetClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sheetClose: { width: Layout.minTapTarget, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: Colors.gold },
   sheetScroll: { flexShrink: 1 },
   sheetBody: { paddingHorizontal: 16, paddingBottom: 10, gap: 10 },
-  addDiscount: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
+  addDiscount: { alignSelf: 'flex-start', minHeight: Layout.minTapTarget, justifyContent: 'center' },
   addDiscountText: { fontSize: 15, fontWeight: '600', color: Colors.terracotta },
   sheetLabel: { fontSize: 14, fontWeight: '600', color: Colors.espresso },
   totals: { gap: 8, paddingTop: 4 },
@@ -1269,8 +1271,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.inputBorder,
     backgroundColor: Colors.white,
   },
-  searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
-  clearBtn: { padding: 4 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  clearBtn: { width: Layout.minTapTarget, height: Layout.minTapTarget, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   scanBtn: {
     width: Layout.minTapTarget,
     height: Layout.minTapTarget,
@@ -1316,10 +1318,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tileBadgeText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
-  tileMinus: {
-    position: 'absolute',
-    right: 6,
-    bottom: 6,
+  tileMinus: { position: 'absolute', right: 0, bottom: 0, padding: 6 }, // 52 to tap around a 40 circle, so the icon stays visible
+  tileMinusCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -1347,7 +1347,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.mocha,
   },
   barText: { flex: 1, color: Colors.white, fontSize: 15 },
-  barUndo: { minHeight: 44, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  barUndo: { minHeight: Layout.minTapTarget, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   barUndoText: { color: Colors.white, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' },
   backdrop: { flex: 1, backgroundColor: 'rgba(28, 25, 23, 0.5)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   peekCard: { width: '100%', maxWidth: 380, backgroundColor: Colors.white, borderRadius: 20, padding: 20, gap: 12 },
@@ -1376,9 +1376,9 @@ const styles = StyleSheet.create({
   lineTotal: { fontSize: 16, lineHeight: 20, fontWeight: '800', color: Colors.ink },
   stepper: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: Layout.minTapTarget,
+    height: Layout.minTapTarget,
+    borderRadius: Layout.minTapTarget / 2,
     borderWidth: 1,
     borderColor: Colors.gold,
     alignItems: 'center',
@@ -1388,13 +1388,13 @@ const styles = StyleSheet.create({
   stepBtnRemove: { backgroundColor: Colors.white },
   weightBox: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 190 },
   weightInput: {
-    width: 84,
-    minHeight: 40,
+    width: 78,
+    minHeight: Layout.minTapTarget,
     borderWidth: 1,
     borderColor: Colors.inputBorder,
     borderRadius: 8,
     backgroundColor: Colors.cream,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     fontSize: 17,
     fontWeight: '700',
     color: Colors.espresso,

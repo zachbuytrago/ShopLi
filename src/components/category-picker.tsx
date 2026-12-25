@@ -50,7 +50,7 @@ export function CategoryButton({
         {picked ? null : <Ionicons name="chevron-down" size={18} color={Colors.grey} />}
       </Pressable>
       {picked ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Show all categories" onPress={onClear} hitSlop={8} style={styles.clear}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Show all categories" onPress={onClear} style={styles.clear}>
           <Ionicons name="close" size={18} color={look.ink} />
         </Pressable>
       ) : null}
@@ -124,7 +124,7 @@ export function CategorySheet({
             style={styles.searchInput}
           />
           {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear category search" onPress={() => setQuery('')} hitSlop={8} style={styles.searchClear}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear category search" onPress={() => setQuery('')} style={styles.searchClear}>
               <Ionicons name="close-circle" size={20} color={Colors.placeholder} />
             </Pressable>
           ) : null}
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   selectorMain: { flex: 1, minHeight: Layout.minTapTarget, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 10 },
   selectorText: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.mocha },
-  clear: { width: 40, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
+  clear: { width: Layout.minTapTarget, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
   sheet: { width: '100%', maxWidth: 720, alignSelf: 'center', maxHeight: '80%', backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22 },
   sheetTall: { height: '80%' }, // stays the same size while the search makes the list shorter
   searchBox: {
@@ -283,13 +283,13 @@ const styles = StyleSheet.create({
     borderColor: Colors.inputBorder,
     backgroundColor: Colors.cream,
   },
-  searchInput: { flex: 1, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
-  searchClear: { padding: 4 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: Layout.minTapTarget, fontSize: 16, color: Colors.espresso },
+  searchClear: { width: Layout.minTapTarget, height: Layout.minTapTarget, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   list: { flexShrink: 1 },
   none: { fontSize: 15, color: Colors.grey, paddingVertical: 12 },
   head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingTop: 12 },
   title: { flex: 1, fontSize: 26, lineHeight: 32, fontFamily: Fonts.heading, color: Colors.mocha },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  close: { width: Layout.minTapTarget, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 16 },
   cell: {
     flexBasis: '48%',
